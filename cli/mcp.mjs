@@ -300,6 +300,25 @@ const TOOLS = [
   },
 ];
 
+// Friendly names shown by MCP clients instead of the raw tool id (MCP "title" + annotations).
+const LABELS = {
+  new_video: ["Create video plan", { readOnlyHint: false }],
+  list_scenes: ["List scenes", { readOnlyHint: true }],
+  get_scene: ["Read scene", { readOnlyHint: true }],
+  update_scene: ["Edit scene", { readOnlyHint: false, idempotentHint: true }],
+  add_scene: ["Add scene", { readOnlyHint: false }],
+  remove_scene: ["Remove scene", { readOnlyHint: false, destructiveHint: true }],
+  update_video: ["Set video style", { readOnlyHint: false, idempotentHint: true }],
+  check: ["Check script", { readOnlyHint: true }],
+  search_videos: ["Search Pexels videos", { readOnlyHint: true, openWorldHint: true }],
+  search_photos: ["Search real photos", { readOnlyHint: true, openWorldHint: true }],
+  find_media: ["Find and check media", { readOnlyHint: false, openWorldHint: true }],
+  make_video: ["Render video", { readOnlyHint: false }],
+  status: ["Render status", { readOnlyHint: true }],
+  brand_kit: ["Grab brand kit", { readOnlyHint: false, openWorldHint: true }],
+  look_at_scene: ["Look at scene", { readOnlyHint: true }],
+};
+
 const INSTRUCTIONS = `Video tools for this repo (also read AGENTS.md). Order: video_new_video -> fill every WRITE value with video_update_scene (one scene per call) -> video_check until SPEC OK -> video_find_media, then fix CHECK lines -> video_make_video -> tell the user and STOP.
 Generic visuals: Pexels (video_search_videos, set "stockId"). A specific person/game/product/place/event: video_search_photos, set "type":"photo" + "photoUrl".
 Scene types: ${TYPES.join(", ")}. Blocks: ${BLOCKS.join(", ")}. Never write scripts or read files outside specs/.`;
@@ -320,7 +339,14 @@ async function handle(msg) {
     });
   }
   if (method === "ping") return reply(id, {});
-  if (method === "tools/list") return reply(id, { tools: TOOLS.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })) });
+  if (method === "tools/list") {
+    return reply(id, {
+      tools: TOOLS.map(({ name, description, inputSchema }) => {
+        const [title, hints] = LABELS[name] || [name, {}];
+        return { name, title, description, inputSchema, annotations: { title, ...hints } };
+      }),
+    });
+  }
   if (method === "tools/call") {
     const tool = TOOLS.find((t) => t.name === params?.name);
     if (!tool) return reply(id, { content: [{ type: "text", text: `unknown tool ${params?.name}` }], isError: true });
