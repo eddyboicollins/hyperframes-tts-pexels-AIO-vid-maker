@@ -43,7 +43,7 @@ export function createProgress(outDir, slug, budgets) {
     const pct = Math.min(99, Math.floor((doneBudget / total) * 100));
     const elapsed = (Date.now() - started) / 1000;
     // scale the remaining budget by how fast we've actually been going
-    const speed = doneBudget > 10 ? Math.min(4, Math.max(0.3, elapsed / doneBudget)) : 1;
+    const speed = doneBudget > 10 ? Math.min(4, Math.max(0.8, elapsed / doneBudget)) : 1;
     const eta = Math.max(0, (total - doneBudget) * speed);
     return { pct, eta };
   };

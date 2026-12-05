@@ -143,10 +143,31 @@ const ffmpeg = ffmpegPath();
       windowsHide: true,
     });
     child.unref();
+    // fresh progress file so the window never shows the previous run's result
+    await writeFile(progFile, JSON.stringify({ slug, status: "running", percent: 0, etaSeconds: minutes * 60, step: "pexels", detail: "starting", startedAt: new Date().toISOString(), updatedAt: new Date().toISOString() }, null, 2));
+    // a live progress window for the person (bar, current step, time left) - the agent never reads it
+    let windowOpened = false;
+    if (process.platform === "win32" && !flags.has("--no-window") && process.env.VIDEO_WINDOW !== "0") {
+      try {
+        const watch = path.join(WORKSPACE, "cli", "watch.mjs");
+        spawn("cmd.exe", ["/d", "/c", `start "Video render" "${process.execPath}" "${watch}" ${slug}`], {
+          cwd: WORKSPACE,
+          detached: true,
+          stdio: "ignore",
+          windowsHide: true,
+          windowsVerbatimArguments: true,
+        }).unref();
+        windowOpened = true;
+      } catch {
+        /* the window is a nice-to-have */
+      }
+    }
     console.log(`\nRENDERING STARTED in the background: "${spec.title}", about ${minutes} min.`);
+    if (windowOpened) console.log("A progress window opened for the user (current step, time left).");
+    else console.log(`The user can watch progress in a terminal with: npm run watch -- ${slug}`);
     console.log(`A desktop notification will pop up when the video is ready (click it to open the video).`);
     console.log("");
-    console.log(`AGENT: you are DONE for now. Tell the user exactly: "Rendering in the background, about ${minutes} min - you'll get a notification with the video when it's ready."`);
+    console.log(`AGENT: you are DONE for now. Tell the user exactly: "Rendering in the background, about ${minutes} min${windowOpened ? " - progress is in the Video render window" : ""}. You'll get a notification with the video when it's ready."`);
     console.log("Then STOP. Do not run any more commands, do not read files, do not sleep, do not check progress.");
     console.log("Only if the user asks later: run `npm run status` once (it prints the VIDEO LINK when done).");
     process.exit(0);

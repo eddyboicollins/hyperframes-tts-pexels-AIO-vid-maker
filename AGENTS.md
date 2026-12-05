@@ -45,7 +45,8 @@ Everything is already set up by `npm install`. Follow these steps exactly. Do no
    Then **your turn is over**: tell the user the line it gives you ("Rendering in the background, about N min -
    you'll get a notification with the video when it's ready") and STOP.
    Do NOT run anything else: no status checks, no reading files in `outputs/`, no sleeping, no waiting loops.
-   The user gets a desktop notification when the video is ready (clicking it opens the video).
+   The user sees a "Video render" window with the current step and time left, and gets a desktop
+   notification when the video is ready (clicking it opens the video). That window is for the user, not you.
 5. Only if you can see images, and only after the user says the video is done: `npm run preview -- <slug>`.
    If a Pexels shot doesn't match its sentence: `npm run swap -- <slug> <scene-id>` (or add `--query "new words"`).
 6. When the user asks for the video: run `npm run status` once and paste its `VIDEO LINK:` line exactly as printed.
