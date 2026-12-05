@@ -108,11 +108,16 @@ const TOOLS = [
         topic: str("what the video is about, a few words"),
         platform: str("where it goes: youtube (16:9) or shorts / tiktok / reels / instagram (9:16)", { enum: ["youtube", "shorts", "tiktok", "reels", "instagram"] }),
         length: str('how long, as the user said it: "45", "90", "1:30", "3-4m", "180-240" (a range uses the middle)'),
+        subject: str(
+          'IMPORTANT when the video is about one specific named thing - a game, person, product, brand, film, city or event (e.g. "GTA 6", "Elon Musk", "iPhone 17", "Eiffel Tower"). Half the footage then becomes real photos of it, and photo searches include it automatically. Leave empty only for general topics (e.g. "why the sea is salty").',
+        ),
       },
       required: ["topic", "platform", "length"],
     },
-    run: async ({ topic, platform, length }) => {
-      const r = await runScript("cli/new.mjs", [topic, "--for", platform, "--seconds", String(length)]);
+    run: async ({ topic, platform, length, subject }) => {
+      const args = [topic, "--for", platform, "--seconds", String(length)];
+      if (subject && String(subject).trim()) args.push("--subject", String(subject).trim());
+      const r = await runScript("cli/new.mjs", args);
       return toToolHints(r.out).replace(/edit (specs\/\S+): replace EVERY value/g, "fill $1 with video_update_scene: replace EVERY value");
     },
   },
@@ -320,7 +325,7 @@ const LABELS = {
 };
 
 const INSTRUCTIONS = `Video tools for this repo (also read AGENTS.md). Order: video_new_video -> fill every WRITE value with video_update_scene (one scene per call) -> video_check until SPEC OK -> video_find_media, then fix CHECK lines -> video_make_video -> tell the user and STOP.
-Generic visuals: Pexels (video_search_videos, set "stockId"). A specific person/game/product/place/event: video_search_photos, set "type":"photo" + "photoUrl".
+Generic visuals: Pexels (video_search_videos, set "stockId"). A specific person/game/product/place/event: video_search_photos, set "type":"photo" + "photoUrl". A video ABOUT a named thing (a game, person, product...) must show it: pass "subject" to video_new_video, and use real photos for every scene that names something specific.
 Scene types: ${TYPES.join(", ")}. Blocks: ${BLOCKS.join(", ")}. Never write scripts or read files outside specs/.`;
 
 // ------------------------------------------------------------------ JSON-RPC over stdio

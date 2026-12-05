@@ -278,6 +278,8 @@ export function validateSpec(raw, { file = "spec" } = {}) {
     speed: Number.isFinite(Number(raw.speed)) && Number(raw.speed) > 0 ? Number(raw.speed) : 1,
     theme,
     design: resolveDesign(raw.design, slug, fixes),
+    // the named thing the video is about (game, person, product, place): photo searches include it, check wants it shown
+    ...(typeof raw.subject === "string" && raw.subject.trim() ? { subject: raw.subject.trim() } : {}),
     ...(brand ? { brand } : {}),
     scenes: [],
   };
@@ -515,6 +517,24 @@ export function validateSpec(raw, { file = "spec" } = {}) {
   if (spec.scenes.length >= 6 && videos === 0) errors.push(`no "stock" (Pexels video) scenes - use "photo" only for specific real things; most footage should be "stock"`);
   if (spec.scenes.length >= 4 && footage === spec.scenes.length) {
     errors.push(`every scene is footage - add at least one "text" or "metric" CSS design screen to change the rhythm`);
+  }
+
+  // ---- a video about a specific thing (game, person, product, place) must SHOW it: real photos, not only stand-ins
+  if (spec.subject && footage >= 4) {
+    const isReal = (s) => s.type === "photo" || Boolean(s.photoUrl);
+    const real = spec.scenes.filter((s) => STOCK_TYPES.includes(s.type) && isReal(s)).length;
+    const want = Math.ceil(footage * 0.3);
+    if (real < want) {
+      const stand = spec.scenes.filter((s) => s.type === "stock" && !s.photoUrl);
+      const need = want - real;
+      // spread the suggestions over the whole video
+      const pick = Array.from({ length: Math.min(need, stand.length) }, (_, k) => stand[Math.floor(((k + 0.5) * stand.length) / need)]).filter(Boolean);
+      errors.push(
+        `subject: this video is about "${spec.subject}" but only ${real} of ${footage} footage scenes show it (need at least ${want}). ` +
+          `Change these to real photos: ${pick.map((s) => s.id).join(", ")} - for each: "type": "photo", "photo": "${spec.subject} <what the sentence talks about>" ` +
+          `(find exact images with npm run images -- "${spec.subject} ..." and set "photoUrl")`,
+      );
+    }
   }
 
   return { spec, errors, fixes };

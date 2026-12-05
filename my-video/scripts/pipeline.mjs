@@ -365,7 +365,9 @@ const photoMapPath = path.join(stockDir, "photo-map.json");
 const photoCache = await readJson(photoMapPath, {});
 const usedImages = new Set();
 
-async function usePhoto(scene, query) {
+async function usePhoto(scene, rawQuery) {
+  // a video about a named thing: "dog on jetski" -> "GTA 6 dog on jetski", so photos show the thing itself
+  const query = spec.subject && rawQuery && !rawQuery.toLowerCase().includes(spec.subject.toLowerCase()) ? `${spec.subject} ${rawQuery}` : rawQuery;
   // the agent picked an exact image (url from npm run images): use exactly that one
   if (scene.photoUrl) {
     const cachedUrl = photoCache[scene.id];

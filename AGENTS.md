@@ -12,7 +12,7 @@ commands and instead of editing the JSON file - same steps, safer:
 
 | step | tool |
 |---|---|
-| 1. create the spec | `video_new_video` (topic, platform, length) |
+| 1. create the spec | `video_new_video` (topic, platform, length, **subject** if it's about a named thing) |
 | 2. write every scene | `video_update_scene` (one scene per call: `set` the fields), `video_list_scenes` to see them all, `video_add_scene` / `video_remove_scene` |
 | look & design | `video_update_video` (look, accent, design, title) |
 | 3. pick media yourself | `video_search_videos` (then set `stockId`), `video_search_photos` (then set `type: photo` + `photoUrl`) |
@@ -45,9 +45,14 @@ Without those tools, use the `npm run` commands below.
 1. Create the spec. Say where it goes and how long, the way the user said it:
    ```
    npm run new -- "dogs" --for youtube --seconds 3-4m
+   npm run new -- "best GTA 6 secrets" --subject "GTA 6" --for youtube --seconds 3-4m
    ```
    - `--for`: `youtube` (16:9), or `shorts` / `tiktok` / `reels` / `instagram` (9:16). Not said? Ask, or use 16:9 for YouTube-style videos.
    - `--seconds`: `45`, `90`, `1:30`, `180-240` or `3-4m` (a range uses the middle). Not said? 60 for vertical, 180 for YouTube.
+   - `--subject "GTA 6"`: **always when the video is about one named thing** - a game, person, product, brand, film, city, event.
+     Viewers must SEE it: half the footage becomes real `photo` scenes of it, photo searches include it automatically,
+     and `check` fails if fewer than 30% of the footage scenes show it (it names the scenes to change).
+     Pexels stand-ins ("radio tower sunset" for a game's radio tower) are fine in between, never for the whole video.
    It writes the right number of scenes for that length. Keep them: `check` fails if the video gets too short.
 2. **Write.** Open `specs/<slug>.json` and replace **every** value that starts with `WRITE`:
    - `say`: ONE spoken sentence, under 28 words. Every scene has one. Together they tell one story: hook, then why, then payoff.

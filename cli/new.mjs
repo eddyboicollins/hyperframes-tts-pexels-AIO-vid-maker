@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// npm run new -- "topic" [--for youtube|shorts|tiktok|reels|instagram] [--aspect 9:16|16:9] [--seconds 60 | 180-240 | 3-4m] [--slug my-slug] [--force]
+// npm run new -- "topic" [--subject "GTA 6"] [--for youtube|shorts|tiktok|reels|instagram] [--aspect 9:16|16:9] [--seconds 60 | 180-240 | 3-4m] [--slug my-slug] [--force]
 // Writes specs/<slug>.json with the right number of scenes and the right rhythm.
 // The agent only replaces every "WRITE ..." value with real content.
 import { cpSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -12,7 +12,7 @@ const opt = (name, def) => {
   const i = argv.indexOf(name);
   return i >= 0 && argv[i + 1] && !argv[i + 1].startsWith("--") ? argv[i + 1] : def;
 };
-const valueFlags = new Set(["--aspect", "--seconds", "--slug", "--for"]);
+const valueFlags = new Set(["--aspect", "--seconds", "--slug", "--for", "--subject"]);
 const topic = argv.filter((a, i) => !a.startsWith("--") && !valueFlags.has(argv[i - 1])).join(" ").trim();
 if (!topic) {
   console.log('usage: npm run new -- "your topic" --for youtube --seconds 210   (or --for shorts / tiktok / reels, or --aspect 9:16|16:9)');
@@ -20,6 +20,8 @@ if (!topic) {
 }
 // platform -> shape: a YouTube video is 16:9; Shorts / TikTok / Reels / stories are 9:16
 const platform = String(opt("--for", "")).toLowerCase();
+// the named thing the video is about (a game, person, product, place): half the footage becomes real photos of it
+const subject = String(opt("--subject", "")).trim();
 const VERTICAL = ["shorts", "short", "yt-shorts", "tiktok", "reels", "reel", "instagram", "ig", "story", "stories", "snapchat", "vertical"];
 const HORIZONTAL = ["youtube", "yt", "video", "horizontal", "landscape", "web", "linkedin", "twitter", "x"];
 let aspect = opt("--aspect", "") === "16:9" ? "16:9" : opt("--aspect", "") === "9:16" ? "9:16" : "";
@@ -114,6 +116,7 @@ const hash = (salt) => [...(slug + salt)].reduce((h, c) => (h * 31 + c.charCodeA
 const offset = hash("slots") % DESIGN_SLOTS.length;
 const scenes = [];
 let css = 0;
+let footageN = 0;
 for (let i = 1; i <= count; i++) {
   const id = String(i).padStart(2, "0");
   if (i === count) {
@@ -121,7 +124,12 @@ for (let i = 1; i <= count; i++) {
   } else if (i % 4 === 0) {
     scenes.push(DESIGN_SLOTS[(offset + css++) % DESIGN_SLOTS.length](id, i));
   } else {
-    scenes.push({ id: `${id}-stock`, type: "stock", say: S(i), query: "WRITE 2-4 words for the Pexels video" });
+    footageN = (footageN || 0) + 1;
+    if (subject && footageN % 2 === 1) {
+      scenes.push({ id: `${id}-photo`, type: "photo", say: S(i), photo: `${subject} WRITE what this scene shows` });
+    } else {
+      scenes.push({ id: `${id}-stock`, type: "stock", say: S(i), query: "WRITE 2-4 words for the Pexels video" });
+    }
   }
 }
 
@@ -134,6 +142,7 @@ const spec = {
   title: topic.replace(/\b\w/g, (c) => c.toUpperCase()),
   aspect,
   seconds,
+  ...(subject ? { subject } : {}),
   look,
   design,
   voice: "af_heart",
@@ -147,6 +156,7 @@ console.log(`created ${rel} (${count} scenes, about ${seconds}s, ${aspect}${plat
 console.log("");
 console.log("next (AGENTS.md has the details) - one command at a time, each finishes by itself:");
 console.log(`  1. edit ${rel}: replace EVERY value that starts with WRITE ("say" = ONE sentence, under 28 words)`);
+if (subject) console.log(`     - "${subject}" scenes are "photo": write what each shows ("${subject} " + the thing the sentence is about), then pick exact images with npm run images -- "${subject} ..."`);
 console.log(`     - footage scenes: generic things -> Pexels ("query"); a specific person/game/product/place/event -> "type": "photo" + "photo"`);
 console.log(`     - make the look yours: "look" (${look}) and "design" (${JSON.stringify(design)}) - see AGENTS.md "Design the video"`);
 if (count > 30) {
