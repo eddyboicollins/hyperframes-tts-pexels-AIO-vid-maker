@@ -2,7 +2,7 @@
 // npm run status [-- <slug>]
 // One line about the video being made: % done, time left, current step.
 // Without a slug it reports the most recently updated video.
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { OUTPUTS } from "./lib/paths.mjs";
 import { fmtLeft } from "./lib/progress.mjs";
@@ -22,6 +22,19 @@ if (!file || !existsSync(file)) {
   console.log("STATUS: no video in progress. Start one with: npm run make -- specs/<slug>.json");
   process.exit(1);
 }
+// Asked again within a minute? Wait out the minute first: repeated checking
+// costs the agent time instead of tokens, and gives the video time to move.
+const stamp = path.join(path.dirname(file), ".last-status");
+try {
+  const last = Number(readFileSync(stamp, "utf8")) || 0;
+  const wait = 60000 - (Date.now() - last);
+  const running = JSON.parse(readFileSync(file, "utf8")).status === "running";
+  if (running && wait > 0) await new Promise((r) => setTimeout(r, wait));
+} catch {
+  /* first check */
+}
+writeFileSync(stamp, String(Date.now()));
+
 const p = JSON.parse(readFileSync(file, "utf8"));
 const ageSec = (Date.now() - Date.parse(p.updatedAt)) / 1000;
 const mins = Math.round((Date.now() - Date.parse(p.startedAt)) / 60000);
@@ -38,4 +51,5 @@ if (p.status === "done") {
 } else {
   const left = Math.max(0, (p.etaSeconds ?? 0) - ageSec);
   console.log(`STATUS ${p.slug}: ${p.percent}% done, ${fmtLeft(left)} (now: ${p.detail}, running ${mins} min)`);
+  console.log("AGENT: tell the user this line, then STOP. Do not check again on your own - a notification with the video appears when it's done.");
 }

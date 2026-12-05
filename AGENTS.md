@@ -36,26 +36,25 @@ Everything is already set up by `npm install`. Follow these steps exactly. Do no
    npm run check -- specs/<slug>.json
    ```
    If it prints `SPEC ERRORS`, fix each numbered line in the file and run check again. Repeat until `SPEC OK`.
-4. Make the video (takes a few minutes; it prints `PROGRESS 45% | about 2 min left | voice 12/27` lines):
+4. Make the video:
    ```
    npm run make -- specs/<slug>.json
    ```
-   It ends with `DONE:` + `VIDEO LINK: [Open the video](file:///...)`, or `FAILED: <what to do>`.
-   If FAILED, do what it says, then run the same command again. Finished work is reused.
-   **While it runs, do NOT monitor it.** If your tool moves it to the background, tell the user once:
-   "Rendering in the background, about N minutes. I'll send the link when it's done." Then stop and wait.
-   Never check progress on your own: no `npm run status` loops, no reading log/output files, no `Get-Content -Wait`.
-   When you are notified that it finished, paste the `VIDEO LINK:` line (step 6).
-5. Only if you can see images: `npm run preview -- <slug>` and look at the contact sheet it prints.
+   It checks the spec, then **starts the render in the background and returns in a few seconds** with
+   `RENDERING STARTED ... about N min`. (`FAILED: ...` instead? Do what it says, run the same command again.)
+   Then **your turn is over**: tell the user the line it gives you ("Rendering in the background, about N min -
+   you'll get a notification with the video when it's ready") and STOP.
+   Do NOT run anything else: no status checks, no reading files in `outputs/`, no sleeping, no waiting loops.
+   The user gets a desktop notification when the video is ready (clicking it opens the video).
+5. Only if you can see images, and only after the user says the video is done: `npm run preview -- <slug>`.
    If a Pexels shot doesn't match its sentence: `npm run swap -- <slug> <scene-id>` (or add `--query "new words"`).
-   No vision? Skip this step.
-6. **Always finish by pasting the `VIDEO LINK:` line to the user exactly as printed** (it is a clickable link),
-   plus the length and size. Never make the user ask for the link. Lost it? `npm run verify -- <slug>` prints it again.
+6. When the user asks for the video: run `npm run status` once and paste its `VIDEO LINK:` line exactly as printed.
 
 ## When the user asks "how long?", "progress?", "status?", "sup?"
 
 Only when the user asks: run `npm run status` ONCE and tell them its line in plain words,
-e.g. "45% done, about 2 min left (recording voice 12/27)". Then stop again. Never repeat it on your own.
+e.g. "45% done, about 2 min left (recording voice 12/27)". Then stop again. Never repeat it on your own
+(asking again within a minute just makes it wait).
 Don't guess. If it says DONE, paste the `VIDEO LINK:` line. If it says stuck or FAILED, do what it says.
 
 ## Scene types

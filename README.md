@@ -47,7 +47,7 @@ Output: `outputs/<slug>/video/<slug>-<w>x<h>.mp4`. Try it right away with `npm r
 | `npm run brand -- https://their-site.com` | brand kit: colours, fonts, CSS variables, logo, desktop/mobile screenshots -> `"brand": "<name>"` |
 | `npm run images -- "what the photo shows"` | text list of real photos (Wikimedia, Openverse, Archive, web) with size, licence, description |
 | `npm run check -- specs/x.json` | lists every spec problem, one line each, with the fix |
-| `npm run make -- specs/x.json` | Pexels → voice → trim → captions → render → verify |
+| `npm run make -- specs/x.json` | checks, then renders in the background (Pexels → voice → captions → render → verify) and pops a desktop notification when done. `--foreground` waits instead |
 | `npm run status` | % done + time left of the video being made, or its link when done |
 | `npm run verify -- <slug>` | plain-text checks: resolution, duration, audio, loudness, captions, clips |
 | `npm run preview -- <slug>` | one still per scene + contact sheet (for models that can see) |
@@ -55,7 +55,7 @@ Output: `outputs/<slug>/video/<slug>-<w>x<h>.mp4`. Try it right away with `npm r
 | `npm run swap -- <slug> <scene-id> [--query "words"]` | replaces a Pexels clip and re-renders (voice reused) |
 | `npm run studio` | opens the Remotion studio on the last build |
 
-`make` flags: `--force-tts` (re-record all lines), `--no-render`, `--out file.mp4`.
+`make` flags: `--force-tts` (re-record all lines), `--no-render`, `--out file.mp4`, `--foreground` (wait in the terminal). Progress log: `outputs/<slug>/make.log`.
 Re-running is cheap: unchanged lines and downloaded clips are reused.
 
 ## Spec

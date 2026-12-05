@@ -15,8 +15,10 @@
  * Re-running is cheap: unchanged lines and downloaded clips are reused.
  */
 import { copyFile, mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
-import { existsSync } from "node:fs";
+import { existsSync, openSync } from "node:fs";
+import { spawn } from "node:child_process";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { loadSpec, printReport } from "../../cli/lib/spec.mjs";
 import {
   ENGINE as ROOT,
@@ -35,6 +37,7 @@ import { createProgress, fileLink } from "../../cli/lib/progress.mjs";
 import { fetchPhoto } from "../../cli/lib/photos.mjs";
 import { lintHtmlScenes } from "../../cli/lib/layout-lint.mjs";
 import { imageSize } from "../../tools/images/images.js";
+import { notify } from "../../cli/lib/notify.mjs";
 
 const imageDims = async (file) => {
   try {
@@ -46,6 +49,8 @@ const imageDims = async (file) => {
 
 const argv = process.argv.slice(2);
 const flags = new Set(argv.filter((a) => a.startsWith("--")));
+/** true inside the background worker that does the real work */
+const WORKER = flags.has("--worker");
 const optValue = (name) => {
   const i = argv.indexOf(name);
   return i >= 0 ? argv[i + 1] : undefined;
@@ -64,6 +69,7 @@ let progress = null;
 const fail = (msg) => {
   progress?.fail(msg);
   console.log(`\nFAILED: ${msg}`);
+  if (WORKER) notify("Video failed", `${String(msg).slice(0, 200)} - ask your agent to run: npm run status`);
   process.exit(1);
 };
 const exists = (p) => existsSync(p);
@@ -72,7 +78,7 @@ const exists = (p) => existsSync(p);
 step(1, "check spec");
 const loaded = loadSpec(specArg);
 if (!printReport(loaded, { okLine: "spec OK" })) fail("fix the SPEC ERRORS above, then run the same command again");
-if (loaded.spec.scenes.some((s) => s.type === "html")) {
+if (!WORKER && loaded.spec.scenes.some((s) => s.type === "html")) {
   const lint = await lintHtmlScenes(loaded.spec);
   for (const w of lint.warnings) console.log(`warn: ${w}`);
   if (lint.errors.length) {
@@ -102,14 +108,51 @@ const ffmpeg = ffmpegPath();
   const modelCached = exists(path.join(path.dirname(TTS), ".cache", "browser"));
   const words = spec.scenes.reduce((n, s) => n + s.say.split(/\s+/).length, 0);
   const videoSec = words / 2.6 + spec.scenes.length * 0.4;
-  progress = createProgress(outDir, slug, {
+  const budget = {
     pexels: stockN * 4,
     voice: newLines ? newLines * 5 + (modelCached ? 8 : 180) : 0,
     trim: newLines * 0.3,
     build: 2,
     render: flags.has("--no-render") ? 0 : videoSec * 3 + 15,
     verify: flags.has("--no-render") ? 0 : 6,
-  });
+  };
+
+  // ---- hand off to a background worker and return at once (default).
+  // Agents that wait on a long-running shell keep polling it; with nothing left
+  // running in their shell they reply and stop. A desktop notification brings the link.
+  if (!WORKER && !flags.has("--foreground") && !flags.has("--no-render")) {
+    const progFile = path.join(outDir, "progress.json");
+    try {
+      const p = JSON.parse(await readFile(progFile, "utf8"));
+      if (p.status === "running" && Date.now() - Date.parse(p.updatedAt) < 120000) {
+        console.log(`\nALREADY RENDERING ${slug}: ${p.percent}% done (${p.detail}).`);
+        console.log("AGENT: do nothing now. Do not run any command. A notification with the video appears when it's done.");
+        process.exit(0);
+      }
+    } catch {
+      /* no previous run */
+    }
+    const minutes = Math.max(1, Math.ceil(Object.values(budget).reduce((a, b) => a + b, 0) / 60));
+    const logFile = path.join(outDir, "make.log");
+    const fd = openSync(logFile, "w");
+    const passThrough = argv.filter((a) => a !== specArg);
+    const child = spawn(process.execPath, [fileURLToPath(import.meta.url), loaded.path, "--worker", ...passThrough], {
+      cwd: WORKSPACE,
+      detached: true,
+      stdio: ["ignore", fd, fd],
+      windowsHide: true,
+    });
+    child.unref();
+    console.log(`\nRENDERING STARTED in the background: "${spec.title}", about ${minutes} min.`);
+    console.log(`A desktop notification will pop up when the video is ready (click it to open the video).`);
+    console.log("");
+    console.log(`AGENT: you are DONE for now. Tell the user exactly: "Rendering in the background, about ${minutes} min - you'll get a notification with the video when it's ready."`);
+    console.log("Then STOP. Do not run any more commands, do not read files, do not sleep, do not check progress.");
+    console.log("Only if the user asks later: run `npm run status` once (it prints the VIDEO LINK when done).");
+    process.exit(0);
+  }
+
+  progress = createProgress(outDir, slug, budget);
   progress.set("pexels", 0, "starting");
 }
 
@@ -561,3 +604,4 @@ if (!report.pass) fail("verify found problems (listed above)");
 console.log(`\nDONE: ${outFile}`);
 console.log(`VIDEO LINK: [Open the video](${fileLink(outFile)})`);
 console.log("(agent: paste the VIDEO LINK line above to the user exactly as printed, so they can click it)");
+if (WORKER) notify("Video ready", `${spec.title} (${seconds.toFixed(0)}s) - click to open`, outFile);
