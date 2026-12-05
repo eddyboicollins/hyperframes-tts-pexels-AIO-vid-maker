@@ -15,7 +15,7 @@ commands and instead of editing the JSON file - same steps, safer:
 | 1. create the spec | `video_new_video` (topic, platform, length, **subject** if it's about a named thing) |
 | 2. write every scene | `video_update_scene` (one scene per call: `set` the fields), `video_list_scenes` to see them all, `video_add_scene` / `video_remove_scene` |
 | look & design | `video_update_video` (look, accent, design, title) |
-| 3. pick media yourself | `video_search_videos` (then set `stockId`), `video_search_photos` (then set `type: photo` + `photoUrl`) |
+| 3. pick media yourself | `video_search_videos` (then set `stockId`), `video_search_photos` (then set `type: photo` + `photoUrl` = the CODE it prints, e.g. `PW4ZN`; it is checked at once) |
 | 4. check | `video_check` until SPEC OK |
 | 5. media check | `video_find_media` (runs until all scenes are done; then handle CHECK lines) |
 | 6. render | `video_make_video` -> tell the user its line and STOP |
@@ -71,8 +71,8 @@ Without those tools, use the `npm run` commands below.
      npm run images -- "Eiffel Tower night" --aspect 9:16
      ```
      It lists photos from Wikimedia, Openverse, Internet Archive and web image search: size, licence, title,
-     description and `photoUrl`. Pick one that names exactly your subject, is big (1000px+) and not a map/logo.
-     Put `"photoUrl": "<url>"` in the scene (keep `"photo"`: what it shows).
+     description and a short CODE (like `PW4ZN`). Pick one that names exactly your subject, is big (1000px+) and not a map/logo.
+     Put `"photoUrl": "PW4ZN"` (its code - never copy a URL by hand) in the scene (keep `"photo"`: what it shows).
    - A product or website? `npm run brand -- https://site.com` gives real screenshots + colours (see "Promoting a product").
    - Nothing fits? Make it a design screen instead (`text`, `metric`, `block`, `html`).
    Not sure? Just write a good `query` / `photo` and let step 5 pick for you - then judge its report.

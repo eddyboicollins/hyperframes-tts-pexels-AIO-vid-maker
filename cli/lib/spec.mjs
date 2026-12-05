@@ -7,6 +7,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { ENGINE, SPECS, WORKSPACE } from "./paths.mjs";
+import { resolvePhoto } from "./picks.mjs";
 
 export const STOCK_TYPES = ["stock", "photo"]; // footage: Pexels video or a real photo
 export const CSS_TYPES = ["text", "metric", "panel", "split", "end", "html", "block"];
@@ -354,7 +355,13 @@ export function validateSpec(raw, { file = "spec" } = {}) {
         delete s.stockId;
       } else s.stockId = n2;
     }
-    if (s.photoUrl && !/^https?:[/][/]/i.test(s.photoUrl)) errors.push(`${where}: "photoUrl" must be an image url from npm run images (starts with https://)`);
+    if (s.photoUrl) {
+      // a short code from npm run images / video_search_photos ("PW4ZN") -> its real URL
+      const resolved = resolvePhoto(s.photoUrl);
+      if (!resolved) errors.push(`${where}: photo code "${s.photoUrl}" is unknown - search again (npm run images -- "words") and use one of the codes it prints`);
+      else if (!/^https?:[/][/]/i.test(resolved)) errors.push(`${where}: "photoUrl" must be a code like "PW4ZN" from npm run images (or an https:// image url)`);
+      else s.photoUrl = resolved;
+    }
 
     // narration: every scene speaks, one sentence
     if (!s.say) errors.push(`${where}: missing "say" (the one spoken sentence for this scene)`);

@@ -7,6 +7,8 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { DESIGN, LOOKS, BLOCKS, TYPES, resolveSpecPath, validateSpec } from "./lib/spec.mjs";
+import { resolvePhoto } from "./lib/picks.mjs";
+import { downloadImage } from "../tools/images/images.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SPECS = path.join(ROOT, "specs");
@@ -156,13 +158,34 @@ const TOOLS = [
       const file = specFile(spec);
       const raw = readRaw(file);
       const i = sceneIndex(raw, scene);
+      const before = raw.scenes[i].photoUrl;
       if (set && typeof set === "object") {
         if ("id" in set) delete set.id; // ids stay stable (voice files are named after them)
         Object.assign(raw.scenes[i], set);
       }
       for (const k of Array.isArray(unset) ? unset : []) if (k !== "id") delete raw.scenes[i][k];
+      // a chosen photo is checked right now (not at render time): it must really download as an image
+      let photoNote = "";
+      if (set && set.photoUrl) {
+        const url = resolvePhoto(set.photoUrl);
+        const bad = (why) => {
+          if (before) raw.scenes[i].photoUrl = before;
+          else delete raw.scenes[i].photoUrl;
+          return `PHOTO NOT SAVED: "${set.photoUrl}" ${why}. Use a CODE exactly as video_search_photos prints it (like "PW4ZN"), or search again.`;
+        };
+        if (!url) photoNote = bad("is not a code from the last photo searches");
+        else if (!/^https?:\/\//i.test(url)) photoNote = bad("is not a code or an https:// link");
+        else {
+          try {
+            const d = await downloadImage(url, path.join(ROOT, "my-video", ".tmp", `check-${raw.scenes[i].id}`));
+            photoNote = d.width < 640 ? `photo OK but small (${d.width}x${d.height}) - it will look soft; a bigger one is better.` : `photo checked: real image, ${d.width}x${d.height}.`;
+          } catch (e) {
+            photoNote = bad(`does not download as an image (${e.message})`);
+          }
+        }
+      }
       writeRaw(file, raw);
-      return sceneSummary(file, i);
+      return [photoNote, sceneSummary(file, i)].filter(Boolean).join("\n");
     },
   },
   {
@@ -241,7 +264,7 @@ const TOOLS = [
   },
   {
     name: "search_photos",
-    description: "Search REAL photos (Wikimedia Commons, Openverse, Internet Archive, web) of a specific person, place, event, game or product. Returns size, licence, title, description and photoUrl. Choose one, then video_update_scene with {\"type\": \"photo\", \"photo\": \"what it shows\", \"photoUrl\": \"<url>\"}.",
+    description: "Search REAL photos (Wikimedia Commons, Openverse, Internet Archive, web) of a specific person, place, event, game or product. Returns each photo with a short CODE (like PW4ZN), size, licence, title and description. Choose one, then video_update_scene with {\"type\": \"photo\", \"photo\": \"what it shows\", \"photoUrl\": \"<the CODE>\"} - the code, never a copied URL.",
     inputSchema: { type: "object", properties: { words: str('the exact subject, e.g. "Eiffel Tower 1889"'), aspect: str("16:9 or 9:16", { enum: ["16:9", "9:16"] }) }, required: ["words"] },
     run: async ({ words, aspect }) => {
       const args = [words];

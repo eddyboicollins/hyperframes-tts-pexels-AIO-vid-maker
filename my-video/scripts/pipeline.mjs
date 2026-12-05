@@ -372,13 +372,22 @@ async function usePhoto(scene, rawQuery) {
   if (scene.photoUrl) {
     const cachedUrl = photoCache[scene.id];
     if (cachedUrl && cachedUrl.image === scene.photoUrl && exists(path.join(stockDir, cachedUrl.file))) return cachedUrl;
-    const d = await downloadImage(scene.photoUrl, path.join(stockDir, `photo-${scene.id}`));
+    let d = null;
+    try {
+      d = await downloadImage(scene.photoUrl, path.join(stockDir, `photo-${scene.id}`));
+    } catch (e) {
+      // a broken pick never kills the video: search by what the photo should show instead
+      if (!query) throw new Error(`its photoUrl is not a working image (${e.message}) - pick another one with npm run images and set its code as "photoUrl"`);
+      console.log(`  ${scene.id}: chosen photoUrl is broken (${e.message}) - searching real photos of "${query}" instead`);
+    }
+    if (d) {
     const host = new URL(scene.photoUrl).hostname.replace(/^www\./, "");
     const free = /wikimedia|wikipedia|openverse|archive\.org|flickr|pexels|unsplash|pixabay/.test(host);
     const rec = { query: query || scene.photoUrl, file: path.basename(d.file), width: d.width, height: d.height, source: host, title: scene.photo || host, license: free ? "free/CC (check page)" : "unknown", free, author: "", page: scene.photoUrl, image: scene.photoUrl };
     photoCache[scene.id] = rec;
     await writeFile(photoMapPath, JSON.stringify(photoCache, null, 2));
     return rec;
+    }
   }
   const cached = photoCache[scene.id];
   if (cached && cached.query === query && !rejected.has(cached.image) && exists(path.join(stockDir, cached.file))) {
@@ -563,7 +572,7 @@ if (ASSETS) {
 if (pexelsErrors.length) {
   console.log("\nPEXELS ERRORS:");
   pexelsErrors.forEach((e, i) => console.log(`  ${i + 1}. ${e}`));
-  fail('edit the "query" of the scenes above (or check your internet), then run the same command again');
+  fail('fix the scenes listed above: new words in "query"/"photo", or another "stockId"/"photoUrl" from npm run pexels / npm run images (or check your internet), then run the same command again');
 }
 
 // ---------------------------------------------------------------- 3. voice (TTS)
