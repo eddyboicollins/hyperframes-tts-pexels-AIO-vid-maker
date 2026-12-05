@@ -445,12 +445,12 @@ function driverSource({ text, voice, format, speed, timeoutMs }) {
 
     // 8. encode exactly like the Download button does
     if (typeof window.__ttsProduceBlob !== 'function') throw new Error('export hook __ttsProduceBlob is gone (site changed)');
-    const file = await new Promise((resolve, reject) => {
+    const produce = () => new Promise((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error('encode timed out')), 180000);
       try {
         window.__ttsProduceBlob((blob, ext) => {
           clearTimeout(timer);
-          if (!blob) return reject(new Error('no blob produced'));
+          if (!blob) return resolve(null);
           const fr = new FileReader();
           fr.onload = () => resolve({ b64: String(fr.result).split(',')[1] || '', ext: ext || 'wav', size: blob.size });
           fr.onerror = () => reject(new Error('cannot read blob'));
@@ -458,6 +458,12 @@ function driverSource({ text, voice, format, speed, timeoutMs }) {
         }, () => {});
       } catch (e) { clearTimeout(timer); reject(e); }
     });
+    let file = null;
+    for (let k = 0; k < LIMIT * 2 && !file; k++) {
+      file = await produce();
+      if (!file) { note('blob not ready yet, waiting'); await sleep(500); }
+    }
+    if (!file) throw new Error('no blob produced');
 
     const st = ($('statusCard') && $('statusCard').textContent || '').replace(/\\s+/g, ' ').trim();
     return { ...file, seconds, status: st.slice(0, 300), log };
