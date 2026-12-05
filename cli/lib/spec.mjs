@@ -148,6 +148,41 @@ export const DEFAULT_THEME = {
 const PLACEHOLDER = /\bWRITE\b|\bTODO\b|\bTBD\b|lorem ipsum/;
 
 /** Find a spec file from what the user typed: a path, a slug, or a file name. */
+/** Video identity: the agent designs it per video (npm run new picks a starting point). */
+export const DESIGN = {
+  fonts: ["Inter", "Space Grotesk", "Bebas Neue", "Anton", "Archivo Black", "Oswald", "Sora", "Manrope", "Syne", "Unbounded", "Outfit", "Rubik", "Barlow Condensed", "Playfair Display", "DM Serif Display", "Fraunces", "Libre Baskerville", "Cormorant Garamond", "IBM Plex Sans", "JetBrains Mono", "Montserrat", "Poppins", "Raleway", "Lexend", "Instrument Serif"],
+  captions: ["box", "bold", "karaoke", "pill", "minimal", "outline"],
+  grade: ["none", "warm", "cool", "mono", "punchy", "faded", "film", "noir"],
+  texture: ["none", "grain", "vignette", "scanlines"],
+  transition: ["cut", "fade", "zoom", "slide", "blur"],
+};
+const hashOf = (str, salt) => [...(str + salt)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
+export function pickDesignFor(slug) {
+  const pick = (k) => DESIGN[k][hashOf(slug, k) % DESIGN[k].length];
+  return { font: pick("fonts"), captions: pick("captions"), grade: pick("grade"), texture: pick("texture"), transition: pick("transition") };
+}
+function resolveDesign(d, slug, fixes) {
+  const auto = pickDesignFor(slug);
+  if (d === undefined) return auto;
+  if (!d || typeof d !== "object") {
+    fixes.push(`"design" must be an object like { "font": "Bebas Neue", "captions": "bold" } - using ${JSON.stringify(auto)}`);
+    return auto;
+  }
+  const out = { ...auto };
+  if (typeof d.font === "string" && d.font.trim()) {
+    const known = DESIGN.fonts.find((f) => f.toLowerCase() === d.font.trim().toLowerCase());
+    out.font = known || d.font.trim();
+    if (!known) fixes.push(`design font "${d.font}" is not in the tested list - it must be a Google Fonts name (falls back to Inter if it can't load)`);
+  }
+  for (const k of ["captions", "grade", "texture", "transition"]) {
+    if (d[k] === undefined) continue;
+    const v = String(d[k]).toLowerCase().trim();
+    if (DESIGN[k].includes(v)) out[k] = v;
+    else fixes.push(`design ${k} "${d[k]}" is unknown - using "${out[k]}" (choose: ${DESIGN[k].join(", ")})`);
+  }
+  return out;
+}
+
 export function resolveSpecPath(arg) {
   if (!arg) return null;
   const tries = [
@@ -242,6 +277,7 @@ export function validateSpec(raw, { file = "spec" } = {}) {
     voice: typeof raw.voice === "string" && raw.voice.trim() ? raw.voice.trim() : "af_heart",
     speed: Number.isFinite(Number(raw.speed)) && Number(raw.speed) > 0 ? Number(raw.speed) : 1,
     theme,
+    design: resolveDesign(raw.design, slug, fixes),
     ...(brand ? { brand } : {}),
     scenes: [],
   };
@@ -291,7 +327,7 @@ export function validateSpec(raw, { file = "spec" } = {}) {
     const where = `scene #${n} (${id}, ${type})`;
 
     // text fields: numbers -> strings, objects dropped
-    for (const k of ["say", "caption", "query", "kicker", "headline", "sub", "panelTitle", "badge", "value", "label", "cta", "align", "captionPos", "style", "motion", "photo", "html", "css", "timeline", "file", "block", "url", "text", "unit", "quote", "author", "role", "image"]) {
+    for (const k of ["say", "caption", "query", "kicker", "headline", "sub", "panelTitle", "badge", "value", "label", "cta", "align", "captionPos", "style", "motion", "photo", "html", "css", "timeline", "file", "block", "url", "text", "unit", "quote", "author", "role", "image", "photoUrl"]) {
       if (s[k] === undefined || s[k] === null) continue;
       if (typeof s[k] === "number") s[k] = String(s[k]);
       if (typeof s[k] !== "string") {
@@ -309,6 +345,15 @@ export function validateSpec(raw, { file = "spec" } = {}) {
       }
     }
 
+    if (s.stockId !== undefined) {
+      const n2 = Number(String(s.stockId).replace(/[^0-9]/g, ""));
+      if (!n2) {
+        errors.push(`${where}: "stockId" must be a Pexels video id number from npm run pexels (e.g. 855986)`);
+        delete s.stockId;
+      } else s.stockId = n2;
+    }
+    if (s.photoUrl && !/^https?:[/][/]/i.test(s.photoUrl)) errors.push(`${where}: "photoUrl" must be an image url from npm run images (starts with https://)`);
+
     // narration: every scene speaks, one sentence
     if (!s.say) errors.push(`${where}: missing "say" (the one spoken sentence for this scene)`);
     else {
@@ -324,9 +369,9 @@ export function validateSpec(raw, { file = "spec" } = {}) {
         s.photo = s.query;
         delete s.query;
       }
-      if (!s.photo) errors.push(`${where}: missing "photo" (what the real photo shows, e.g. "Omaha beach landing 1944")`);
+      if (!s.photo && !s.photoUrl) errors.push(`${where}: missing "photo" (what the real photo shows, e.g. "Omaha beach landing 1944")`);
     } else if (type === "stock") {
-      if (!s.query && !s.stockId) errors.push(`${where}: missing "query" (2-4 words describing the Pexels video, e.g. "dog running beach")`);
+      if (!s.query && !s.stockId && !s.photoUrl) errors.push(`${where}: missing "query" (2-4 words describing the Pexels video, e.g. "dog running beach")`);
     } else if (type === "html" || type === "block") {
       // optional media: "query" (Pexels video), "photo" (real photo) or "image" (a file in my-video/public)
       if (s.image) {
@@ -334,8 +379,9 @@ export function validateSpec(raw, { file = "spec" } = {}) {
         if (!existsSync(path.join(ENGINE, "public", rel))) errors.push(`${where}: image "${s.image}" not found in my-video/public (brand files look like "brand/<name>/desktop.png")`);
         else s.image = rel;
       }
-    } else if (s.query || s.stockId || s.photo) {
+    } else if (s.query || s.stockId || s.photo || s.photoUrl) {
       delete s.photo;
+      delete s.photoUrl;
       fixes.push(`${where}: removed "query" - ${type} is a CSS design screen (no video behind it)`);
       delete s.query;
       delete s.stockId;
@@ -361,7 +407,7 @@ export function validateSpec(raw, { file = "spec" } = {}) {
       else {
         for (const need of BLOCK_NEEDS[s.block]) {
           if (need === "media") {
-            if (!s.image && !s.photo && !s.query) errors.push(`${where}: block "${s.block}" needs "image" (brand screenshot), "photo" or "query" (Pexels video) to show inside it`);
+            if (!s.image && !s.photo && !s.query && !s.stockId && !s.photoUrl) errors.push(`${where}: block "${s.block}" needs "image" (brand screenshot), "photo" or "query" (Pexels video) to show inside it`);
           } else if (need.includes("|")) {
             if (!need.split("|").some((k) => (Array.isArray(s[k]) ? s[k].length : s[k]))) errors.push(`${where}: block "${s.block}" needs "${need.split("|").join('" or "')}"`);
           } else if (Array.isArray(s[need]) ? !s[need].length : !s[need]) {
@@ -438,6 +484,19 @@ export function validateSpec(raw, { file = "spec" } = {}) {
       }
     } else run = 0;
   });
+  // ---- length: the voice sets the length, so the scene count must match the target ("seconds" from npm run new)
+  const target = Number(raw.seconds);
+  const words = spec.scenes.reduce((n, s) => n + (s.say ? s.say.trim().split(/\s+/).length : 0), 0);
+  const est = words / 2.6 + spec.scenes.length * 0.4;
+  spec.estimatedSeconds = Math.round(est);
+  if (target > 0 && est < target * 0.8) {
+    const per = spec.scenes.length ? est / spec.scenes.length : 4.5;
+    const add = Math.ceil((target - est) / Math.max(3, per));
+    errors.push(`length: about ${Math.round(est)}s of voice but the target is ${target}s - add about ${add} more scenes (keep the rhythm: footage scenes broken up by design screens), or write longer sentences`);
+  }
+  if (target > 0 && est > target * 1.35) fixes.push(`length: about ${Math.round(est)}s of voice, target ${target}s - longer than asked (fine if intended)`);
+  if (!(target > 0)) fixes.push(`no "seconds" target in the spec - length not checked (npm run new adds it)`);
+
   const footage = spec.scenes.filter((s) => STOCK_TYPES.includes(s.type)).length;
   const videos = spec.scenes.filter((s) => s.type === "stock").length;
   if (spec.scenes.length >= 3 && footage === 0) errors.push(`no "stock" scenes - Pexels video is required: make most scenes "stock" with a "query"`);

@@ -5,7 +5,7 @@
 import { cpSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { SPECS, WORKSPACE } from "./lib/paths.mjs";
-import { LOOKS } from "./lib/spec.mjs";
+import { LOOKS, pickDesignFor } from "./lib/spec.mjs";
 
 const argv = process.argv.slice(2);
 const opt = (name, def) => {
@@ -71,8 +71,20 @@ if (existsSync(file) && !argv.includes("--force")) {
   if (left) console.log(`(${left} old item(s) were in use and stayed put - that's fine, just continue)`);
 }
 
-// ~4.5 s per spoken sentence. Rhythm: 3 Pexels shots, then 1 CSS screen, repeat; end card last.
+// ~4.5 s per spoken sentence. Rhythm: 3 footage shots, then 1 design screen, repeat; end card last.
+// Design screens rotate through different layouts so no two videos (or minutes) look alike.
 const count = Math.max(4, Math.round(seconds / 4.5));
+const S = (i) => `WRITE sentence ${i} about ${topic}.`;
+const DESIGN_SLOTS = [
+  (id, i) => ({ id: `${id}-text`, type: "text", say: S(i), kicker: "WRITE 1-3 word label", headline: "WRITE 3-7 word statement, *one key word* in stars" }),
+  (id, i) => ({ id: `${id}-metric`, type: "metric", say: `WRITE sentence ${i} with a real number about ${topic}.`, value: "WRITE number like 73%", label: "WRITE what the number means" }),
+  (id, i) => ({ id: `${id}-kinetic`, type: "block", block: "kinetic", say: S(i), words: ["WRITE", "3-5 punchy", "*words*"] }),
+  (id, i) => ({ id: `${id}-panel`, type: "panel", say: S(i), panelTitle: "WRITE short title", rows: [{ label: "WRITE label", value: "WRITE value" }, { label: "WRITE label", value: "WRITE value" }, { label: "WRITE label", value: "WRITE value" }] }),
+  (id, i) => ({ id: `${id}-chart`, type: "block", block: "chart", say: `WRITE sentence ${i} comparing real numbers.`, headline: "WRITE chart title", bars: [{ label: "WRITE", value: 10 }, { label: "WRITE", value: 20 }, { label: "WRITE", value: 30 }], unit: "WRITE unit or delete this line" }),
+  (id, i) => ({ id: `${id}-split`, type: "split", say: S(i), left: { title: "WRITE before / myth", items: ["WRITE point", "WRITE point"] }, right: { title: "WRITE after / fact", items: ["WRITE point", "WRITE point"] } }),
+];
+const hash = (salt) => [...(slug + salt)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
+const offset = hash("slots") % DESIGN_SLOTS.length;
 const scenes = [];
 let css = 0;
 for (let i = 1; i <= count; i++) {
@@ -80,41 +92,39 @@ for (let i = 1; i <= count; i++) {
   if (i === count) {
     scenes.push({ id: `${id}-end`, type: "end", say: "WRITE the closing sentence.", headline: "WRITE 2-5 word closing title" });
   } else if (i % 4 === 0) {
-    css++;
-    scenes.push(
-      css % 2
-        ? { id: `${id}-text`, type: "text", say: `WRITE sentence ${i} about ${topic}.`, kicker: "WRITE 1-3 word label", headline: "WRITE 3-7 word statement" }
-        : { id: `${id}-metric`, type: "metric", say: `WRITE sentence ${i} with a real number about ${topic}.`, value: "WRITE number like 73%", label: "WRITE what the number means" },
-    );
+    scenes.push(DESIGN_SLOTS[(offset + css++) % DESIGN_SLOTS.length](id, i));
   } else {
-    scenes.push({ id: `${id}-stock`, type: "stock", say: `WRITE sentence ${i} about ${topic}.`, query: "WRITE 2-4 words for the Pexels video" });
+    scenes.push({ id: `${id}-stock`, type: "stock", say: S(i), query: "WRITE 2-4 words for the Pexels video" });
   }
 }
 
-// a colour look picked from the topic, so every video doesn't come out blue
+// a colour look + a design identity picked from the topic: a starting point, the agent should make it its own
 const looks = Object.keys(LOOKS);
-const look = looks[[...slug].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % looks.length];
+const look = looks[hash("") % looks.length];
+const design = pickDesignFor(slug);
 const spec = {
   slug,
   title: topic.replace(/\b\w/g, (c) => c.toUpperCase()),
   aspect,
+  seconds,
   look,
+  design,
   voice: "af_heart",
   speed: 1,
   scenes,
 };
 mkdirSync(SPECS, { recursive: true });
 writeFileSync(file, JSON.stringify(spec, null, 2) + "\n");
-const rel = path.relative(WORKSPACE, file).replace(/\\/g, "/");
+const rel = path.relative(WORKSPACE, file).split(path.sep).join("/");
 console.log(`created ${rel} (${count} scenes, about ${seconds}s, ${aspect})`);
 console.log("");
-console.log("next:");
-console.log(`  1. edit ${rel}: replace EVERY value that starts with WRITE`);
-console.log('     - "say": ONE spoken sentence, under 28 words');
-console.log('     - "query": 2-4 plain words describing the Pexels video (e.g. "dog running beach")');
-console.log(`     - "look" is ${look}; change it if another fits the mood better: ${looks.join(", ")}`);
+console.log("next (AGENTS.md has the details):");
+console.log(`  1. edit ${rel}: replace EVERY value that starts with WRITE ("say" = ONE sentence, under 28 words)`);
+console.log(`     - decide each footage scene's source: Pexels video ("query"), a real photo ("type": "photo"), or a design screen`);
+console.log(`     - make the look yours: "look" (${look}) and "design" (${JSON.stringify(design)}) - see AGENTS.md "Design the video"`);
 if (count > 30) {
   console.log(`     - ${count} scenes is long: fill 20 scenes, run check, fix, then the next 20. Never rewrite the whole file at once.`);
 }
-console.log(`  2. npm run check -- ${rel}`);
-console.log(`  3. npm run make -- ${rel}`);
+console.log(`  2. npm run check -- ${rel}     (keeps the length at ${seconds}s: don't delete scenes)`);
+console.log(`  3. npm run assets -- ${rel}    (finds media for every scene, shows what it got, you fix bad picks)`);
+console.log(`  4. npm run make -- ${rel}`);

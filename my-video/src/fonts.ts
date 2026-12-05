@@ -7,3 +7,6 @@ const interFont = loadFont("normal", {
 
 export const inter = interFont.fontFamily;
 export const display = interFont.fontFamily;
+
+/** The video's font (spec.design.font, loaded at render time), with Inter as the fallback. */
+export const FONT = `var(--vf-font, ${interFont.fontFamily}), sans-serif`;

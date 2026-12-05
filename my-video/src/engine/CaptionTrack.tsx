@@ -1,6 +1,6 @@
 import React, { useMemo } from "react";
 import { interpolate, useCurrentFrame, useVideoConfig } from "remotion";
-import { inter } from "../fonts";
+import { FONT } from "../fonts";
 import type { CaptionChunk, CaptionPos } from "./types";
 
 type Props = {
@@ -16,6 +16,8 @@ type Props = {
   accent?: string;
   weight?: number;
   shadow?: boolean;
+  /** spec.design.captions */
+  variant?: string;
 };
 
 const fallbackWords = (text: string, duration: number): CaptionChunk[] => {
@@ -55,6 +57,7 @@ export const CaptionTrack: React.FC<Props> = ({
   accent = "#E4572E",
   weight = 700,
   shadow = true,
+  variant,
 }) => {
   const frame = useCurrentFrame();
   const { fps, width, height } = useVideoConfig();
@@ -89,6 +92,105 @@ export const CaptionTrack: React.FC<Props> = ({
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
   });
+  const style = variant ?? "box";
+
+  // karaoke shows a longer line: spoken words lit, upcoming words dim
+  const kFirst = Math.max(0, index - 2);
+  const kLast = Math.min(words.length, index + 4);
+  const shown = style === "karaoke" ? words.slice(kFirst, kLast) : style === "minimal" ? words.slice(first, Math.min(words.length, index + 3)) : visible;
+  const offset = style === "karaoke" ? kFirst : first;
+
+  const container: React.CSSProperties = {
+    display: "inline-flex",
+    flexWrap: "wrap",
+    justifyContent: "center",
+    alignItems: "baseline",
+    columnGap: "0.28em",
+    maxWidth: "100%",
+    fontFamily: FONT,
+    lineHeight: 1.08,
+    textAlign: "center",
+    color,
+  };
+  const looks: Record<string, React.CSSProperties> = {
+    box: {
+      padding: "10px 20px 12px",
+      borderRadius: 12,
+      background: "rgba(8, 10, 14, 0.62)",
+      border: "1px solid rgba(255,255,255,0.10)",
+      backdropFilter: "blur(10px)",
+      boxShadow: shadow ? "0 8px 30px rgba(0,0,0,0.28)" : undefined,
+      fontSize,
+      fontWeight: weight,
+      letterSpacing: "-0.025em",
+    },
+    bold: {
+      fontSize: Math.round(fontSize * 1.25),
+      fontWeight: 900,
+      textTransform: "uppercase",
+      letterSpacing: "0.01em",
+      textShadow: "0 4px 0 rgba(0,0,0,0.55), 0 0 24px rgba(0,0,0,0.5)",
+    },
+    karaoke: {
+      padding: "10px 18px 12px",
+      borderRadius: 10,
+      background: "rgba(0,0,0,0.45)",
+      fontSize: Math.round(fontSize * 0.92),
+      fontWeight: 800,
+      letterSpacing: "-0.02em",
+    },
+    pill: {
+      fontSize: Math.round(fontSize * 1.05),
+      fontWeight: 800,
+      letterSpacing: "-0.02em",
+      textShadow: "0 3px 14px rgba(0,0,0,0.65)",
+    },
+    minimal: {
+      fontSize: Math.round(fontSize * 0.78),
+      fontWeight: 500,
+      letterSpacing: "0",
+      textShadow: "0 2px 10px rgba(0,0,0,0.75)",
+    },
+    outline: {
+      fontSize: Math.round(fontSize * 1.15),
+      fontWeight: 900,
+      letterSpacing: "0",
+      WebkitTextStroke: `${Math.max(3, Math.round(fontSize * 0.08))}px #000`,
+      paintOrder: "stroke fill",
+    },
+  };
+
+  const wordStyle = (active: boolean, spoken: boolean): React.CSSProperties => {
+    switch (style) {
+      case "bold":
+        return { color: active ? accent : color, transform: active ? `scale(${pop})` : undefined, display: "inline-block" };
+      case "karaoke":
+        return { color: active ? accent : spoken ? color : "rgba(255,255,255,0.38)" };
+      case "pill":
+        return {
+          color: active ? "#0B0D12" : color,
+          background: active ? accent : "transparent",
+          borderRadius: 10,
+          padding: "0 0.18em",
+          textShadow: active ? "none" : undefined,
+          transform: active ? `scale(${pop})` : undefined,
+          display: "inline-block",
+        };
+      case "minimal":
+        return { color, opacity: active ? 1 : 0.7 };
+      case "outline":
+        return { color: active ? accent : "#FFFFFF", transform: active ? `scale(${pop})` : undefined, display: "inline-block" };
+      default:
+        return {
+          color,
+          opacity: active ? 1 : 0.56,
+          borderBottom: active ? `3px solid ${accent}` : "3px solid transparent",
+          paddingBottom: 2,
+          transform: active ? `scale(${pop})` : undefined,
+          transformOrigin: "center bottom",
+        };
+    }
+  };
 
   return (
     <div
@@ -102,46 +204,11 @@ export const CaptionTrack: React.FC<Props> = ({
         pointerEvents: "none",
       }}
     >
-      <div
-        style={{
-          display: "inline-flex",
-          flexWrap: "wrap",
-          justifyContent: "center",
-          alignItems: "baseline",
-          columnGap: "0.28em",
-          maxWidth: "100%",
-          padding: "10px 20px 12px",
-          borderRadius: 12,
-          background: "rgba(8, 10, 14, 0.62)",
-          border: "1px solid rgba(255,255,255,0.10)",
-          backdropFilter: "blur(10px)",
-          boxShadow: shadow ? "0 8px 30px rgba(0,0,0,0.28)" : undefined,
-          fontFamily: inter,
-          fontSize,
-          fontWeight: weight,
-          lineHeight: 1.08,
-          letterSpacing: "-0.025em",
-          color,
-          textAlign: "center",
-        }}
-      >
-        {visible.map((word, i) => {
-          const absolute = first + i;
-          const active = absolute === index;
+      <div style={{ ...container, ...(looks[style] ?? looks.box) }}>
+        {shown.map((word, i) => {
+          const absolute = offset + i;
           return (
-            <span
-              key={`${word.text}-${absolute}`}
-              style={{
-                color,
-                opacity: active ? 1 : 0.56,
-                borderBottom: active
-                  ? `3px solid ${accent}`
-                  : "3px solid transparent",
-                paddingBottom: 2,
-                transform: active ? `scale(${pop})` : undefined,
-                transformOrigin: "center bottom",
-              }}
-            >
+            <span key={`${word.text}-${absolute}`} style={wordStyle(absolute === index, absolute < index)}>
               {word.text}
             </span>
           );

@@ -1,55 +1,82 @@
 # AGENTS.md — how to make a video here
 
-You make narrated videos: **snipsound voiceover + Pexels videos + CSS design screens + captions**.
-Everything is already set up by `npm install`. Follow these steps exactly. Do not improvise.
+You make narrated videos: **snipsound voiceover + real footage (Pexels videos, real photos) + designed screens + captions**.
+Everything is already set up by `npm install`.
+
+**How this works:** you are the director. Every command prints plain text: search results with titles, tags,
+sizes, lengths and licences. You read them, think, and decide. You never need to see images - the text is enough.
+Nothing is rendered until you have checked every scene's media (`npm run assets`).
 
 ## Never do these
 
 - Never read `my-video/`, `tools/`, `node_modules/`, `archive/`, `outputs/` or any spec except the one `npm run new` just made. You don't need them, and they will confuse you.
+- Never write a spec by hand or copy another one. Always start with `npm run new` (it sets the length and the rhythm).
 - Something seems missing or broken? Run `npm run doctor` and do what it says. Never guess, never reinstall.
-- Don't think for long. Run the next step below.
 - Never install anything (no winget, choco, pip, Python, ffmpeg, global npm packages). The only setup is `npm install`.
-- Never use other video tools or skills (hyperframes, media-use, HeyGen, Remotion skills). Only the commands below.
-- Never edit files in `my-video/` or `tools/`. You only write `specs/<slug>.json`.
-- Never use photos, other TTS, or music. Never turn captions off.
+- Never use other video tools or skills (hyperframes, media-use, HeyGen, Remotion skills), and never write your own scrapers: use the commands below.
+- Never edit files in `my-video/` or `tools/`. You only write `specs/<slug>.json` (and `specs/scenes/*.html`).
+- Never use other TTS or music. Never turn captions off.
 - Never chain commands with `&&` (PowerShell). Run one command at a time, from the repo root.
 
 ## Steps
 
-0. **Facts first, only if needed.** If the video needs facts you aren't sure of (recent events, dates, numbers,
-   names, "latest", "2026", prices, releases) and the user didn't give them, use your web search tool once or twice
-   before writing. Use only what you found; never invent numbers. Skip this when the user gave the facts or the topic
-   is timeless (e.g. "why the sea is salty"). No web search tool? Write only what you are sure of.
-1. Create the spec (pick `9:16` or `16:9`, and the length in seconds; 12 minutes = `--seconds 720`).
-   This is always the first command. It also moves old specs out of the way (finished videos stay put, their links keep working).
+0. **Know the subject.** Is the name unclear or could it mean several things ("rob rob" -> ROB RUN? Robbery Bob?)?
+   Ask the user in one short line before anything else. Need facts you aren't sure of (recent events, dates, numbers,
+   names, "latest", prices, releases)? Use your web search tool once or twice. Use only what you found; never invent
+   numbers. Timeless topic or the user gave the facts? Skip this.
+1. Create the spec (pick `9:16` or `16:9`, and the length the user asked for; 1:30 = `--seconds 90`, 12 minutes = `--seconds 720`).
    ```
    npm run new -- "dogs" --aspect 9:16 --seconds 45
    ```
-2. Open `specs/<slug>.json` and replace **every** value that starts with `WRITE`:
-   - `say`: ONE spoken sentence, under 28 words. Every scene has one.
-   - `query` (stock scenes): 2-4 plain words for a Pexels video, e.g. `"dog running beach"`.
-   - `headline` (text / end), `value` + `label` (metric): short on-screen text.
-   - Keep the scene types and their order. They set the rhythm.
-   - Long video (more than 30 scenes)? Fill 20 scenes, run step 3, fix, then the next 20. Never rewrite the whole file at once.
-3. Check it:
+   It writes the right number of scenes for that length. Keep them: `check` fails if the video gets too short.
+2. **Write.** Open `specs/<slug>.json` and replace **every** value that starts with `WRITE`:
+   - `say`: ONE spoken sentence, under 28 words. Every scene has one. Together they tell one story: hook, then why, then payoff.
+   - On-screen text (`headline`, `value`, `label`, `words`, `rows`, `bars`...): short, real, from your facts.
+   - Long video (more than 30 scenes)? Fill 20 scenes, run `check`, then the next 20. Never rewrite the whole file at once.
+3. **Decide the source of every footage scene** (`stock` in the template). For each one ask: what must the viewer SEE?
+   - Something generic (ocean, city, typing, crowd, money)? -> Pexels video. Search and pick:
+     ```
+     npm run pexels -- "crowd cheering stadium" --aspect 9:16
+     ```
+     It lists 20 real videos: `id`, length, size, title, tags. Pick one whose title/tags match the sentence and that is
+     at least as long as the sentence (~4-6 s). Put `"stockId": <id>` in the scene (keep `"query"`).
+   - A specific real thing (a person, a named game or product, a place, an event, history)? Pexels won't have it.
+     Change the scene to `"type": "photo"` and search real photos:
+     ```
+     npm run images -- "Eiffel Tower night" --aspect 9:16
+     ```
+     It lists photos from Wikimedia, Openverse, Internet Archive and web image search: size, licence, title,
+     description and `photoUrl`. Pick one that names exactly your subject, is big (1000px+) and not a map/logo.
+     Put `"photoUrl": "<url>"` in the scene (keep `"photo"`: what it shows).
+   - A product or website? `npm run brand -- https://site.com` gives real screenshots + colours (see "Promoting a product").
+   - Nothing fits? Make it a design screen instead (`text`, `metric`, `block`, `html`).
+   Not sure? Just write a good `query` / `photo` and let step 5 pick for you - then judge its report.
+4. **Check the writing:**
    ```
    npm run check -- specs/<slug>.json
    ```
-   If it prints `SPEC ERRORS`, fix each numbered line in the file and run check again. Repeat until `SPEC OK`.
-4. Make the video:
+   If it prints `SPEC ERRORS`, fix each numbered line and run check again. Repeat until `SPEC OK`.
+5. **Check the media** (required - `make` refuses to start without it):
+   ```
+   npm run assets -- specs/<slug>.json
+   ```
+   It finds/downloads the media for every footage scene and prints, per scene: your sentence, what it got
+   (title, tags, length, size, source, licence), how many of your words match, and other options.
+   It writes each pick into your spec (`stockId` / `photoUrl`). **Read every scene.** For each `CHECK` line decide:
+   swap to an "other clips" id, search yourself (step 3), change the words, or turn it into a design screen.
+   Run assets again until you are happy. A `CHECK` you judged fine can stay.
+6. **Make the video:**
    ```
    npm run make -- specs/<slug>.json
    ```
-   It checks the spec, then **starts the render in the background and returns in a few seconds** with
-   `RENDERING STARTED ... about N min`. (`FAILED: ...` instead? Do what it says, run the same command again.)
-   Then **your turn is over**: tell the user the line it gives you ("Rendering in the background, about N min -
-   you'll get a notification with the video when it's ready") and STOP.
+   It **starts the render in the background and returns in a few seconds** with `RENDERING STARTED ... about N min`.
+   (`FAILED: ...` instead? Do what it says, run the same command again.)
+   Then **your turn is over**: tell the user the line it gives you and STOP.
    Do NOT run anything else: no status checks, no reading files in `outputs/`, no sleeping, no waiting loops.
    The user sees a "Video render" window with the current step and time left, and gets a desktop
    notification when the video is ready (clicking it opens the video). That window is for the user, not you.
-5. Only if you can see images, and only after the user says the video is done: `npm run preview -- <slug>`.
-   If a Pexels shot doesn't match its sentence: `npm run swap -- <slug> <scene-id>` (or add `--query "new words"`).
-6. When the user asks for the video: run `npm run status` once and paste its `VIDEO LINK:` line exactly as printed.
+7. Only if you can see images, and only after the user says the video is done: `npm run preview -- <slug>`.
+8. When the user asks for the video: run `npm run status` once and paste its `VIDEO LINK:` line exactly as printed.
 
 ## When the user asks "how long?", "progress?", "status?", "sup?"
 
@@ -62,33 +89,44 @@ Don't guess. If it says DONE, paste the `VIDEO LINK:` line. If it says stuck or 
 
 | type | shows | needs |
 |---|---|---|
-| `stock` | full-screen Pexels video | `say`, `query` (optional `kicker`, `headline`) |
-| `photo` | a REAL photo of a specific person, event, place, game or object | `say`, `photo`: what it shows, with names/years, e.g. `"Omaha beach landing 1944"` |
-| `text` | CSS design screen with a big statement | `say`, `headline` (optional `kicker`, `sub`) |
-| `metric` | CSS design screen with a counting number | `say`, `value`, `label` |
-| `panel` | CSS card with rows | `say`, `panelTitle`, `rows: [{"label","value"}]` |
-| `split` | CSS before / after columns | `say`, `left` + `right`: `{"title","items":[...]}` |
-| `end` | CSS closing card (shows the brand logo if the spec has a `brand`) | `say`, `headline` |
-| `block` | ready-made animated layout, you only fill data (see below) | `say`, `block`, + that block's fields |
+| `stock` | full-screen Pexels video | `say`, `query` + `stockId` (from `npm run pexels` / `assets`), optional `kicker`, `headline` |
+| `photo` | a REAL photo of a specific person, event, place, game or object | `say`, `photo` (what it shows, with names/years) + `photoUrl` (from `npm run images` / `assets`) |
+| `text` | design screen with a big statement | `say`, `headline` (optional `kicker`, `sub`) |
+| `metric` | design screen with a counting number | `say`, `value`, `label` |
+| `panel` | card with rows | `say`, `panelTitle`, `rows: [{"label","value"}]` |
+| `split` | before / after columns | `say`, `left` + `right`: `{"title","items":[...]}` |
+| `end` | closing card (shows the brand logo if the spec has a `brand`) | `say`, `headline` |
+| `block` | ready-made animated layout, you only fill data (see below) - works for ANY topic | `say`, `block`, + that block's fields |
 | `html` | YOUR own design: HTML + CSS animations (only if you can write good CSS) | `say`, `html` + `css`, or `"file": "specs/scenes/<id>.html"` |
 
-Rules the checker enforces: max 4 footage scenes (`stock`/`photo`) in a row, then a CSS screen (`text`/`metric`/`panel`/`split`).
+Rules the checker enforces: the length you asked for, max 4 footage scenes (`stock`/`photo`) in a row, then a design screen.
+`html` and `block` scenes can show footage too: add `"stockId"`/`"query"` (video behind it) or `"photoUrl"`/`"photo"` (`{{media}}` in html, the screen in `phone`/`browser` blocks).
 
-**stock or photo?** Generic visuals (ocean, city, people working) → `stock`. Specific real things Pexels can't have
-(WW2, a famous person, a named game like GTA 6, a historic place) → change that scene's type to `photo`.
-If a `stock` query finds no Pexels video, `make` uses a real photo automatically. Want to see what photos exist first?
-`npm run images -- "Omaha beach landing 1944"` prints a text list (size, licence, description) - no vision needed.
+## Design the video (make every video its own)
 
-## Making it look good (optional — defaults already vary)
+Each video gets an identity. `npm run new` picks a starting point from the topic - change it to fit the mood:
 
-- Colour (top level), pick ONE that fits the topic:
-  - `"look"`: `midnight`, `ember`, `forest`, `royal`, `sunset`, `gold`, `ocean`, `mono`, `crimson`, `rust`, `teal`, `olive`, `sand`, `slate`, `mint`, `plum`
-    (e.g. `olive` or `sand` for war/history, `crimson` for danger, `teal` for health, `mono` for serious).
-  - or `"accent": "#D9772B"`: any colour you like. The engine builds the whole palette from it and tones down neon.
-- CSS screens rotate their designs automatically. To choose one yourself, add to that scene:
-  - `"style"`: `grid`, `rings`, `stripes`, `dots`, `blocks`, `orbit`, `ghost` (giant outline word)
-  - `"motion"` (headline animation): `rise`, `slide`, `type` (typewriter), `pop`
-- Highlight a key word of a `headline` in the accent colour with stars: `"headline": "Sleep is *medicine*"`.
+```json
+"look": "crimson",
+"design": { "font": "Bebas Neue", "captions": "bold", "grade": "punchy", "texture": "grain", "transition": "zoom" }
+```
+
+- `look`: `midnight`, `ember`, `forest`, `royal`, `sunset`, `gold`, `ocean`, `mono`, `crimson`, `rust`, `teal`, `olive`, `sand`, `slate`, `mint`, `plum` - or `"accent": "#D9772B"` (any colour; the palette is built from it, neon is toned down).
+- `font` (any Google Fonts name; tested): `Inter`, `Space Grotesk`, `Bebas Neue`, `Anton`, `Archivo Black`, `Oswald`, `Sora`, `Manrope`, `Syne`, `Unbounded`, `Outfit`, `Rubik`, `Barlow Condensed`, `Playfair Display`, `DM Serif Display`, `Fraunces`, `Libre Baskerville`, `Cormorant Garamond`, `IBM Plex Sans`, `JetBrains Mono`, `Montserrat`, `Poppins`, `Raleway`, `Lexend`, `Instrument Serif`.
+- `captions`: `box` (calm), `bold` (big uppercase, hype), `karaoke` (words light up), `pill` (active word on a colour pill), `minimal` (small, documentary), `outline` (meme / gaming).
+- `grade` (colour of the footage): `none`, `warm`, `cool`, `mono`, `punchy`, `faded`, `film`, `noir`.
+- `texture` (over everything): `none`, `grain`, `vignette`, `scanlines`.
+- `transition` (how each scene enters): `cut`, `fade`, `zoom`, `slide`, `blur`.
+
+Match them to the story, e.g. history -> `Libre Baskerville` + `film` + `grain` + `minimal`; gaming hype -> `Anton` + `punchy` +
+`outline` + `zoom`; finance -> `IBM Plex Sans` + `cool` + `box` + `slide`; true crime -> `Oswald` + `noir` + `vignette` + `fade`.
+
+Per design screen you can also choose:
+- `"style"` (backdrop): `grid`, `rings`, `stripes`, `dots`, `blocks`, `orbit`, `ghost` (giant outline word)
+- `"motion"` (headline animation): `rise`, `slide`, `type` (typewriter), `pop`
+- a key word of a `headline` in the accent colour with stars: `"headline": "Sleep is *medicine*"`.
+- Vary them: don't use the same block or style twice in a row. Blocks are not only for products - `chart` for any numbers,
+  `kinetic` for punchlines, `toast` for "notifications"/quotes, `testimonial` for a famous quote, `search` for "people googled...".
 
 ## Promoting a product / SaaS (blocks, html, brand)
 

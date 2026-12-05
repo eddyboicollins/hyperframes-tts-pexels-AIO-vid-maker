@@ -15,7 +15,7 @@
  * Re-running is cheap: unchanged lines and downloaded clips are reused.
  */
 import { copyFile, mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
-import { existsSync, openSync } from "node:fs";
+import { existsSync, openSync, writeFileSync } from "node:fs";
 import { spawn } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -36,7 +36,7 @@ import { probeWav } from "../../cli/lib/wav.mjs";
 import { createProgress, fileLink } from "../../cli/lib/progress.mjs";
 import { fetchPhoto } from "../../cli/lib/photos.mjs";
 import { lintHtmlScenes } from "../../cli/lib/layout-lint.mjs";
-import { imageSize } from "../../tools/images/images.js";
+import { downloadImage, imageSize } from "../../tools/images/images.js";
 import { notify } from "../../cli/lib/notify.mjs";
 
 const imageDims = async (file) => {
@@ -51,6 +51,8 @@ const argv = process.argv.slice(2);
 const flags = new Set(argv.filter((a) => a.startsWith("--")));
 /** true inside the background worker that does the real work */
 const WORKER = flags.has("--worker");
+/** npm run assets: find + check media for every scene, write the picks into the spec, stop (no voice, no render) */
+const ASSETS = flags.has("--assets");
 const optValue = (name) => {
   const i = argv.indexOf(name);
   return i >= 0 ? argv[i + 1] : undefined;
@@ -78,7 +80,7 @@ const exists = (p) => existsSync(p);
 step(1, "check spec");
 const loaded = loadSpec(specArg);
 if (!printReport(loaded, { okLine: "spec OK" })) fail("fix the SPEC ERRORS above, then run the same command again");
-if (!WORKER && loaded.spec.scenes.some((s) => s.type === "html")) {
+if (!WORKER && !ASSETS && loaded.spec.scenes.some((s) => s.type === "html")) {
   const lint = await lintHtmlScenes(loaded.spec);
   for (const w of lint.warnings) console.log(`warn: ${w}`);
   if (lint.errors.length) {
@@ -91,6 +93,14 @@ if (!WORKER && loaded.spec.scenes.some((s) => s.type === "html")) {
 const spec = loaded.spec;
 const slug = spec.slug;
 console.log(`${spec.title} - ${spec.width}x${spec.height} - ${spec.scenes.length} scenes - voice ${spec.voice}`);
+
+// every footage scene must have a checked pick (npm run assets) before rendering
+const needsMedia = (s) => s.type === "stock" || s.type === "photo" || ((s.type === "html" || s.type === "block") && (s.query || s.photo || s.photoUrl || s.stockId));
+const unpicked = spec.scenes.filter((s) => needsMedia(s) && !s.stockId && !s.photoUrl);
+if (!WORKER && !ASSETS && !flags.has("--auto") && unpicked.length) {
+  console.log(`\n${unpicked.length} scene(s) have no checked media yet: ${unpicked.map((s) => s.id).join(", ")}`);
+  fail(`run: npm run assets -- ${path.relative(WORKSPACE, loaded.path).split(path.sep).join("/")}  - read its report, fix bad picks, then make again`);
+}
 
 const voDir = path.join(ROOT, "public", "vo", slug);
 const stockDir = path.join(ROOT, "public", "stock", slug);
@@ -120,7 +130,7 @@ const ffmpeg = ffmpegPath();
   // ---- hand off to a background worker and return at once (default).
   // Agents that wait on a long-running shell keep polling it; with nothing left
   // running in their shell they reply and stop. A desktop notification brings the link.
-  if (!WORKER && !flags.has("--foreground") && !flags.has("--no-render")) {
+  if (!WORKER && !ASSETS && !flags.has("--foreground") && !flags.has("--no-render")) {
     const progFile = path.join(outDir, "progress.json");
     try {
       const p = JSON.parse(await readFile(progFile, "utf8"));
@@ -173,7 +183,7 @@ const ffmpeg = ffmpegPath();
     process.exit(0);
   }
 
-  progress = createProgress(outDir, slug, budget);
+  progress = ASSETS ? { set() {}, done() {}, fail() {} } : createProgress(outDir, slug, budget);
   progress.set("pexels", 0, "starting");
 }
 
@@ -199,7 +209,7 @@ async function searchPexels(query) {
   const out = path.join(ROOT, ".tmp", `search-${Date.now()}-${Math.random().toString(36).slice(2)}.jsonl`);
   const r = await run(
     process.execPath,
-    [PEXELS, "search", "-q", query, "--type", "video", ...orientationArgs, "--max-rendition-height", String(maxH), "--limit", "15", "--out", out],
+    [PEXELS, "search", "-q", query, "--type", "video", ...orientationArgs, "--max-rendition-height", String(maxH), "--limit", ASSETS ? "24" : "15", "--out", out],
     { capture: true, allowFail: true },
   );
   const text = exists(out) ? await readFile(out, "utf8") : "";
@@ -210,6 +220,88 @@ async function searchPexels(query) {
     .filter((l) => l.trim().startsWith("{"))
     .map((l) => JSON.parse(l))
     .filter((rec) => rec.type === "video");
+}
+
+/** Full record (title, tags, size, duration) of one Pexels video the agent picked by id. */
+async function pexelsById(id) {
+  const out = path.join(ROOT, ".tmp", `id-${id}-${Date.now()}.jsonl`);
+  await run(process.execPath, [PEXELS, "ids", String(id), "--max-rendition-height", String(maxH), "--out", out], { capture: true, allowFail: true });
+  const text = exists(out) ? await readFile(out, "utf8") : "";
+  await rm(out, { force: true });
+  const rec = text.split(/\r?\n/).filter((l) => l.trim().startsWith("{")).map((l) => JSON.parse(l))[0];
+  if (!rec) throw new Error(`Pexels video ${id} not found - check the id (npm run pexels -- "words" lists real ids)`);
+  if (rec.type !== "video") throw new Error(`Pexels ${id} is a photo, not a video - pick a video id from npm run pexels`);
+  return rec;
+}
+
+// ---- what npm run assets reports per scene (and writes back into the spec)
+const mediaReport = {};
+const STOPW = new Set(["the", "and", "for", "with", "from", "into", "that", "this", "they", "them", "their", "there", "what", "when", "which", "while", "about", "after", "before", "just", "than", "then", "were", "have", "has", "had", "will", "would", "could", "your", "you", "its", "it's", "our", "are", "was", "but", "not", "all", "can", "one", "more", "most", "very", "every", "into", "over"]);
+const keyWords = (t) => [...new Set(String(t || "").toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 2 && !STOPW.has(w)))];
+const matchOf = (rec, scene) => {
+  const hay = `${rec.title || ""} ${rec.description || ""} ${(rec.tags || []).join(" ")} ${rec.page || ""}`.toLowerCase();
+  const want = keyWords(scene.query || scene.photo || "");
+  const said = keyWords(scene.say).filter((w) => !want.includes(w));
+  return { query: want.filter((w) => hay.includes(w)), queryAll: want, say: said.filter((w) => hay.includes(w)) };
+};
+const sceneSeconds = (s) => s.say.split(/\s+/).length / 2.6 + 0.4;
+
+/** npm run assets: print what every footage scene got, flag doubtful picks, write the picks into the spec. */
+async function assetsReport() {
+  const raw = JSON.parse((await readFile(loaded.path, "utf8")).replace(/^﻿/, ""));
+  const rel = path.relative(WORKSPACE, loaded.path).split(path.sep).join("/");
+  console.log(`\nASSETS REPORT - "${spec.title}" - read every scene. Lines with CHECK need your decision.\n`);
+  const used = new Map();
+  let checks = 0;
+  let missing = 0;
+  spec.scenes.forEach((s, i) => {
+    if (!needsMedia(s) && !mediaReport[s.id]) return; // CSS design screen, nothing to fetch
+    const r = mediaReport[s.id];
+    const asked = s.query || s.photo || "";
+    console.log(`#${i + 1} ${s.id}  say: "${s.say.slice(0, 110)}" (~${sceneSeconds(s).toFixed(1)}s)`);
+    if (asked) console.log(`   asked for: "${asked}"`);
+    if (!r) {
+      missing++;
+      console.log(`   NONE: ${(pexelsErrors.find((e) => e.startsWith(s.id + ":")) || "nothing found").replace(/^[^:]+:\s*/, "")}`);
+      console.log(`   CHECK: use simpler words in "query", or search yourself: npm run pexels -- "words"  /  npm run images -- "words"\n`);
+      return;
+    }
+    console.log(`   got: ${r.line}`);
+    const m = r.match;
+    if (m.queryAll.length) console.log(`   matches your words: ${m.query.length}/${m.queryAll.length}${m.query.length ? ` (${m.query.join(", ")})` : ""}${m.say.length ? ` + from the sentence: ${m.say.join(", ")}` : ""}`);
+    const flags2 = [];
+    if (m.queryAll.length && !m.query.length && !m.say.length) flags2.push("CHECK: its title/tags share none of your words - probably the wrong shot");
+    if (r.kind === "pexels" && r.duration && r.duration + 0.5 < sceneSeconds(s)) flags2.push(`CHECK: clip is ${r.duration}s but the scene is ~${sceneSeconds(s).toFixed(1)}s - pick a longer clip`);
+    if (r.kind === "photo" && r.width && r.width < 1000) flags2.push(`CHECK: photo is only ${r.width}px wide - will look soft`);
+    const key = JSON.stringify(r.pick);
+    if (used.has(key)) flags2.push(`CHECK: same media as ${used.get(key)} - pick a different one`);
+    used.set(key, s.id);
+    if (r.why) flags2.push(`note: ${r.why}, so a real photo was used`);
+    if (r.searched) flags2.push(`note: your words found nothing, it searched "${r.searched}"`);
+    for (const f of flags2) console.log(`   ${f}`);
+    checks += flags2.filter((f) => f.startsWith("CHECK")).length;
+    if (r.alts?.length) console.log(`   other clips: ${r.alts.join(" | ")}  -> to swap set "stockId": <id>`);
+    // write the pick into the spec so make renders exactly what was checked
+    const target = raw.scenes?.[i];
+    if (target && typeof target === "object") {
+      delete target.stockId;
+      delete target.photoUrl;
+      Object.assign(target, r.pick);
+    }
+    console.log("");
+  });
+  writeFileSync(loaded.path, JSON.stringify(raw, null, 2) + "\n");
+  console.log(`picks written into ${rel} ("stockId" = Pexels video, "photoUrl" = real photo).`);
+  if (missing || checks) {
+    console.log(`\nASSETS: ${missing} scene(s) without media, ${checks} CHECK line(s). For each one, choose:`);
+    console.log(`  - another clip from "other clips": set "stockId": <id>`);
+    console.log(`  - search yourself: npm run pexels -- "words"  (videos)   or   npm run images -- "words"  (real photos, set "photoUrl")`);
+    console.log(`  - new words: change "query" and delete "stockId", then run assets again`);
+    console.log(`  - or make it a design screen instead (text / metric / block / html)`);
+    console.log(`Then run: npm run assets -- ${rel}   (a CHECK you have judged fine can stay; make only needs every scene to have media)`);
+  } else {
+    console.log(`\nASSETS OK - every footage scene has checked media. Next: npm run make -- ${rel}`);
+  }
 }
 
 const ratio = spec.width / spec.height;
@@ -245,6 +337,18 @@ const photoCache = await readJson(photoMapPath, {});
 const usedImages = new Set();
 
 async function usePhoto(scene, query) {
+  // the agent picked an exact image (url from npm run images): use exactly that one
+  if (scene.photoUrl) {
+    const cachedUrl = photoCache[scene.id];
+    if (cachedUrl && cachedUrl.image === scene.photoUrl && exists(path.join(stockDir, cachedUrl.file))) return cachedUrl;
+    const d = await downloadImage(scene.photoUrl, path.join(stockDir, `photo-${scene.id}`));
+    const host = new URL(scene.photoUrl).hostname.replace(/^www\./, "");
+    const free = /wikimedia|wikipedia|openverse|archive\.org|flickr|pexels|unsplash|pixabay/.test(host);
+    const rec = { query: query || scene.photoUrl, file: path.basename(d.file), width: d.width, height: d.height, source: host, title: scene.photo || host, license: free ? "free/CC (check page)" : "unknown", free, author: "", page: scene.photoUrl, image: scene.photoUrl };
+    photoCache[scene.id] = rec;
+    await writeFile(photoMapPath, JSON.stringify(photoCache, null, 2));
+    return rec;
+  }
   const cached = photoCache[scene.id];
   if (cached && cached.query === query && !rejected.has(cached.image) && exists(path.join(stockDir, cached.file))) {
     usedImages.add(cached.image);
@@ -276,32 +380,41 @@ function applyPhoto(scene, p, label, why) {
     pageUrl: p.page,
     file: p.file,
   };
+  mediaReport[scene.id] = {
+    kind: "photo",
+    pick: { photoUrl: p.image },
+    line: `photo ${p.width}x${p.height} | ${p.source} | licence: ${p.free ? p.license : "unknown"} | "${String(p.title || "").slice(0, 90)}"`,
+    match: matchOf(p, scene),
+    width: p.width,
+    why,
+  };
   console.log(`${label} ok photo ${p.width}x${p.height} from ${p.source}${p.free ? ` (${p.license})` : " (licence unknown - check before publishing)"}${why ? ` - ${why}` : ""}`);
 }
 
 const pexelsErrors = [];
 // html/block scenes: "image" is a local file (e.g. a brand screenshot) used as-is
 for (const s of spec.scenes) {
-  if ((s.type === "html" || s.type === "block") && s.image && !s.photo && !s.query) {
+  if ((s.type === "html" || s.type === "block") && s.image && !s.photo && !s.query && !s.photoUrl && !s.stockId) {
     s.src = s.image;
     const dims = await imageDims(path.join(ROOT, "public", s.image));
     if (dims) s.mediaAspect = Number((dims.width / dims.height).toFixed(3));
   }
 }
-const stockScenes = spec.scenes.filter((s) => s.type === "stock" || s.type === "photo" || ((s.type === "html" || s.type === "block") && (s.photo || s.query)));
+const stockScenes = spec.scenes.filter((s) => s.type === "stock" || s.type === "photo" || ((s.type === "html" || s.type === "block") && (s.photo || s.query || s.photoUrl || s.stockId)));
 for (const [i, scene] of stockScenes.entries()) {
   const label = `media ${i + 1}/${stockScenes.length} ${scene.id}`;
   const tick = () => progress.set("pexels", (i + 1) / stockScenes.length, `pexels/photos ${i + 1}/${stockScenes.length}`);
   try {
-    if (scene.type === "photo" || scene.photo) {
-      applyPhoto(scene, await usePhoto(scene, scene.photo), label);
+    if (scene.photoUrl || scene.type === "photo" || scene.photo) {
+      applyPhoto(scene, await usePhoto(scene, scene.photo || scene.query), label);
       tick();
       continue;
     }
     let rec = null;
     let usedQuery = scene.query;
+    let alts = [];
     if (scene.stockId) {
-      rec = { id: String(scene.stockId), title: `Pexels ${scene.stockId}`, pageUrl: `https://www.pexels.com/video/${scene.stockId}/`, creator: {} };
+      rec = await pexelsById(scene.stockId);
     } else {
       const tryPexels = async (queries) => {
         for (const q of queries) {
@@ -309,6 +422,7 @@ for (const [i, scene] of stockScenes.entries()) {
           const fresh = results.filter((r) => !usedIds.has(String(r.id)));
           const best = pickBest(fresh.length ? fresh : results);
           if (best) {
+            alts = fresh.filter((r) => r.id !== best.id).slice(0, 4);
             usedQuery = q;
             return best;
           }
@@ -362,6 +476,16 @@ for (const [i, scene] of stockScenes.entries()) {
       pageUrl: rec.pageUrl || `https://www.pexels.com/video/${rec.id}/`,
       file,
     };
+    const m = matchOf(rec, scene);
+    mediaReport[scene.id] = {
+      kind: "pexels",
+      pick: { stockId: Number(rec.id) },
+      line: `Pexels video ${rec.id} | ${rec.duration ?? "?"}s | ${rec.width ?? "?"}x${rec.height ?? "?"} ${rec.orientation || ""} | "${String(rec.title || "").slice(0, 70)}" | tags: ${(rec.tags || []).slice(0, 8).join(", ")}`,
+      match: m,
+      duration: rec.duration,
+      searched: usedQuery !== scene.query ? usedQuery : null,
+      alts: alts.map((a) => `${a.id} (${a.duration ?? "?"}s, "${String(a.title || "").slice(0, 50)}")`),
+    };
     console.log(`${label} ok Pexels clip ${rec.id}${usedQuery !== scene.query ? ` (searched "${usedQuery}")` : ""}`);
     tick();
   } catch (e) {
@@ -370,6 +494,10 @@ for (const [i, scene] of stockScenes.entries()) {
   }
 }
 await writeFile(path.join(stockDir, "stock-map.json"), JSON.stringify(stockMap, null, 2));
+if (ASSETS) {
+  await assetsReport();
+  process.exit(0);
+}
 if (pexelsErrors.length) {
   console.log("\nPEXELS ERRORS:");
   pexelsErrors.forEach((e, i) => console.log(`  ${i + 1}. ${e}`));
@@ -503,7 +631,7 @@ const resolvedScenes = spec.scenes.map((s) => {
   const full = { ...s, durationInFrames, vo: `vo/${slug}/${s.id}.wav`, captionId: s.id, captionText: s.caption || s.say };
   return Object.fromEntries(KEEP.filter((k) => full[k] !== undefined && full[k] !== null).map((k) => [k, full[k]]));
 });
-const resolved = { slug, title: spec.title, width: spec.width, height: spec.height, fps: spec.fps, theme: spec.theme, ...(spec.brand ? { brand: spec.brand } : {}), scenes: resolvedScenes };
+const resolved = { slug, title: spec.title, width: spec.width, height: spec.height, fps: spec.fps, theme: spec.theme, design: spec.design, ...(spec.brand ? { brand: spec.brand } : {}), scenes: resolvedScenes };
 await writeFile(
   path.join(ROOT, "src", "generated", "spec.ts"),
   "// Generated by scripts/pipeline.mjs - do not edit by hand.\n" +

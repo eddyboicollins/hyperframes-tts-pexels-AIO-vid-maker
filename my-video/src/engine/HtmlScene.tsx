@@ -51,7 +51,7 @@ export const HtmlScene: React.FC<{ scene: SceneSpec; spec: VideoSpec; transparen
     "--accent": scene.accent ?? theme.accent,
     "--surface": theme.surface,
     "--hairline": theme.hairline,
-    "--font": spec.brand?.font ? `"${spec.brand.font}", ${inter}, sans-serif` : `${inter}, sans-serif`,
+    "--font": spec.brand?.font ? `"${spec.brand.font}", ${inter}, sans-serif` : spec.design?.font ? `"${spec.design.font}", ${inter}, sans-serif` : `${inter}, sans-serif`,
   };
   for (const [k, v] of Object.entries(spec.brand?.vars ?? {})) vars[`--brand-${k.replace(/^-+/, "")}`] = v;
 

@@ -115,6 +115,15 @@ export type Theme = {
   hairline: string;
 };
 
+/** Video identity chosen per video (font, caption style, colour grade, texture, scene transition). */
+export type Design = {
+  font?: string;
+  captions?: "box" | "bold" | "karaoke" | "pill" | "minimal" | "outline";
+  grade?: "none" | "warm" | "cool" | "mono" | "punchy" | "faded" | "film" | "noir";
+  texture?: "none" | "grain" | "vignette" | "scanlines";
+  transition?: "cut" | "fade" | "zoom" | "slide" | "blur";
+};
+
 export type VideoSpec = {
   slug: string;
   title: string;
@@ -122,6 +131,7 @@ export type VideoSpec = {
   height: number;
   fps: number;
   theme: Theme;
+  design?: Design;
   /** Word timings per scene id (written by the pipeline). */
   captions?: Record<string, CaptionChunk[]>;
   /** Brand kit tokens + assets (npm run brand), for html scenes, blocks and the end card. */

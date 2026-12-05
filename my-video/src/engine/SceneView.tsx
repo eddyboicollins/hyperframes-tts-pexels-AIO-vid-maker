@@ -9,7 +9,7 @@ import {
   useCurrentFrame,
   useVideoConfig,
 } from "remotion";
-import { inter } from "../fonts";
+import { FONT } from "../fonts";
 import { CaptionTrack } from "./CaptionTrack";
 import { DesignBackdrop, Headline, pickDesign } from "./designs";
 import { HtmlScene } from "./HtmlScene";
@@ -139,7 +139,19 @@ const LetterboxVideo: React.FC<{ scene: SceneSpec; push: number }> = ({ scene, p
   );
 };
 
-const Backdrop: React.FC<{ scene: SceneSpec; index?: number }> = ({ scene, index = 0 }) => {
+/** Colour grade for footage (spec.design.grade): plain CSS filters, cheap to render. */
+const GRADES: Record<string, string | undefined> = {
+  none: undefined,
+  warm: "sepia(0.18) saturate(1.15) hue-rotate(-8deg) brightness(1.02)",
+  cool: "saturate(0.9) hue-rotate(12deg) brightness(1.02) contrast(1.05)",
+  mono: "grayscale(1) contrast(1.1)",
+  punchy: "saturate(1.35) contrast(1.15)",
+  faded: "saturate(0.75) contrast(0.9) brightness(1.08)",
+  film: "sepia(0.12) saturate(0.9) contrast(1.12) brightness(0.98)",
+  noir: "grayscale(1) contrast(1.45) brightness(0.9)",
+};
+
+const Backdrop: React.FC<{ scene: SceneSpec; index?: number; grade?: string }> = ({ scene, index = 0, grade }) => {
   const frame = useCurrentFrame();
   const { width, height } = useVideoConfig();
   if (!scene.src) return null;
@@ -149,6 +161,7 @@ const Backdrop: React.FC<{ scene: SceneSpec; index?: number }> = ({ scene, index
 
   return (
     <>
+      <AbsoluteFill style={{ filter: GRADES[grade ?? "none"] }}>
       {still ? (
         <PhotoLayer scene={scene} index={index} />
       ) : letterbox ? (
@@ -163,6 +176,7 @@ const Backdrop: React.FC<{ scene: SceneSpec; index?: number }> = ({ scene, index
           />
         </AbsoluteFill>
       )}
+      </AbsoluteFill>
       <AbsoluteFill
         style={{
           // lighter shade over a centred clip so the clip itself stays bright
@@ -355,6 +369,7 @@ export const SceneView: React.FC<{ scene: SceneSpec; spec: VideoSpec }> = ({ sce
       color="#FFFFFF"
       accent={accent}
       shadow={onStock}
+      variant={spec.design?.captions}
     />
   );
 
@@ -363,8 +378,8 @@ export const SceneView: React.FC<{ scene: SceneSpec; spec: VideoSpec }> = ({ sce
     const hasCopy = Boolean(scene.kicker || scene.headline || scene.sub);
     const index = spec.scenes.findIndex((s) => s.id === scene.id);
     return (
-      <AbsoluteFill style={{ backgroundColor: "#000", fontFamily: inter }}>
-        <Backdrop scene={scene} index={index} />
+      <AbsoluteFill style={{ backgroundColor: "#000", fontFamily: FONT }}>
+        <Backdrop scene={scene} index={index} grade={spec.design?.grade} />
         {scene.credit ? (
           <div
             style={{
@@ -410,8 +425,8 @@ export const SceneView: React.FC<{ scene: SceneSpec; spec: VideoSpec }> = ({ sce
 
   if (scene.type === "html") {
     return (
-      <AbsoluteFill style={{ backgroundColor: bg, fontFamily: inter }}>
-        {scene.src ? <Backdrop scene={scene} index={spec.scenes.findIndex((x) => x.id === scene.id)} /> : null}
+      <AbsoluteFill style={{ backgroundColor: bg, fontFamily: FONT }}>
+        {scene.src ? <Backdrop scene={scene} index={spec.scenes.findIndex((x) => x.id === scene.id)} grade={spec.design?.grade} /> : null}
         <HtmlScene scene={scene} spec={spec} transparent={Boolean(scene.src)} />
         {caption}
       </AbsoluteFill>
@@ -420,7 +435,7 @@ export const SceneView: React.FC<{ scene: SceneSpec; spec: VideoSpec }> = ({ sce
 
   if (scene.type === "block") {
     return (
-      <AbsoluteFill style={{ backgroundColor: bg, fontFamily: inter }}>
+      <AbsoluteFill style={{ backgroundColor: bg, fontFamily: FONT }}>
         {design}
         <BlockScene scene={scene} spec={spec} fg={fg} muted={muted} accent={accent} surface={theme.surface} hairline={theme.hairline} />
         {caption}
@@ -430,7 +445,7 @@ export const SceneView: React.FC<{ scene: SceneSpec; spec: VideoSpec }> = ({ sce
 
   if (scene.type === "text") {
     return (
-      <AbsoluteFill style={{ backgroundColor: bg, fontFamily: inter }}>
+      <AbsoluteFill style={{ backgroundColor: bg, fontFamily: FONT }}>
         {design}
         <div
           style={{
@@ -463,7 +478,7 @@ export const SceneView: React.FC<{ scene: SceneSpec; spec: VideoSpec }> = ({ sce
   if (scene.type === "panel") {
     const rows = scene.rows ?? [];
     return (
-      <AbsoluteFill style={{ backgroundColor: bg, fontFamily: inter }}>
+      <AbsoluteFill style={{ backgroundColor: bg, fontFamily: FONT }}>
         {design}
         <div
           style={{
@@ -539,7 +554,7 @@ export const SceneView: React.FC<{ scene: SceneSpec; spec: VideoSpec }> = ({ sce
 
   if (scene.type === "split") {
     return (
-      <AbsoluteFill style={{ backgroundColor: bg, fontFamily: inter }}>
+      <AbsoluteFill style={{ backgroundColor: bg, fontFamily: FONT }}>
         {design}
         <div
           style={{
@@ -566,7 +581,7 @@ export const SceneView: React.FC<{ scene: SceneSpec; spec: VideoSpec }> = ({ sce
 
   if (scene.type === "metric") {
     return (
-      <AbsoluteFill style={{ backgroundColor: bg, fontFamily: inter }}>
+      <AbsoluteFill style={{ backgroundColor: bg, fontFamily: FONT }}>
         {design}
         <div
           style={{
@@ -591,7 +606,7 @@ export const SceneView: React.FC<{ scene: SceneSpec; spec: VideoSpec }> = ({ sce
 
   // end card
   return (
-    <AbsoluteFill style={{ backgroundColor: bg, fontFamily: inter }}>
+    <AbsoluteFill style={{ backgroundColor: bg, fontFamily: FONT }}>
       {design}
       <div
         style={{
