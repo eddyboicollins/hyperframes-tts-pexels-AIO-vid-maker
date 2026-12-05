@@ -61,6 +61,9 @@ if (existsSync(file) && !argv.includes("--force")) {
   };
   if (existsSync(SPECS)) {
     for (const f of readdirSync(SPECS)) if (f.endsWith(".json") && f !== `${slug}.json`) move(path.join(SPECS, f), "specs");
+    // old html scene files from earlier videos
+    const scenes = path.join(SPECS, "scenes");
+    if (existsSync(scenes)) for (const f of readdirSync(scenes)) move(path.join(scenes, f), path.join("specs", "scenes"));
   }
   if (existsSync(OUTPUTS)) {
     for (const d of readdirSync(OUTPUTS)) if (d !== slug) move(path.join(OUTPUTS, d), "outputs");

@@ -6,11 +6,63 @@
 //     which scene, what is wrong, and what to write instead.
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { SPECS, WORKSPACE } from "./paths.mjs";
+import { ENGINE, SPECS, WORKSPACE } from "./paths.mjs";
 
 export const STOCK_TYPES = ["stock", "photo"]; // footage: Pexels video or a real photo
-export const CSS_TYPES = ["text", "metric", "panel", "split", "end"];
+export const CSS_TYPES = ["text", "metric", "panel", "split", "end", "html", "block"];
 export const TYPES = [...STOCK_TYPES, ...CSS_TYPES];
+export const BLOCKS = ["browser", "phone", "features", "pricing", "toast", "search", "chart", "testimonial", "kinetic"];
+/** What each block needs (checked) - a cheap model only fills these. */
+const BLOCK_NEEDS = {
+  browser: ["media"],
+  phone: ["media"],
+  features: ["items"],
+  pricing: ["plans"],
+  toast: ["items"],
+  search: ["text"],
+  chart: ["bars"],
+  testimonial: ["quote", "author"],
+  kinetic: ["words|headline"],
+};
+export const BRANDS = path.join(WORKSPACE, "brands");
+
+/** Split an .html file into { html, css } (all <style> blocks become css). */
+function readHtmlFile(file) {
+  const raw = readFileSync(file, "utf8");
+  const css = [...raw.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi)].map((m) => m[1]).join("\n");
+  const html = raw
+    .replace(/<style[^>]*>[\s\S]*?<\/style>/gi, "")
+    .replace(/<\/?(html|head|body)[^>]*>/gi, "")
+    .replace(/<!doctype[^>]*>/gi, "")
+    .trim();
+  return { html, css };
+}
+
+/** Problems a blind model can fix from text alone. */
+function lintHtml(html, css) {
+  const out = [];
+  if (/<script/i.test(html)) out.push(`no <script> tags - put animation code in "timeline" (GSAP) or use CSS @keyframes`);
+  const open = (css.match(/\{/g) || []).length;
+  const close = (css.match(/\}/g) || []).length;
+  if (open !== close) out.push(`css has ${open} "{" but ${close} "}" - a brace is missing`);
+  if (/(^|[^-])(transition)\s*:/i.test(css)) out.push(`css "transition" never plays in a video - use @keyframes animations instead`);
+  if (/https?:\/\//i.test(html.replace(/https:\/\/fonts\.(googleapis|gstatic)\.com[^"')\s]*/g, ""))) {
+    out.push(`html links to the internet - use {{asset:...}}, {{media}} or {{logo}} for images instead`);
+  }
+  if (html.length + css.length > 60000) out.push(`html+css is too long (${html.length + css.length} chars) - keep a scene under 60k`);
+  return out;
+}
+
+/** Load brands/<name>.json made by `npm run brand`. */
+export function loadBrand(name) {
+  const file = path.join(BRANDS, `${String(name).toLowerCase()}.json`);
+  if (!existsSync(file)) return null;
+  try {
+    return JSON.parse(readFileSync(file, "utf8"));
+  } catch {
+    return null;
+  }
+}
 /** At most this many Pexels shots in a row before a CSS design screen must appear. */
 export const MAX_STOCK_RUN = 4;
 /** Above this many words a single line runs long (~9 s); split it. */
@@ -153,6 +205,23 @@ export function validateSpec(raw, { file = "spec" } = {}) {
   let accent = isHex(raw.accent) ? raw.accent.toUpperCase() : null;
   if (raw.accent !== undefined && !accent) fixes.push(`accent "${raw.accent}" is not a 6-digit hex like "#D9772B" - ignored`);
   if (accent === "#3FA7D6" && !lookKey) accent = null; // old template default, not a real choice
+
+  // brand kit (npm run brand): its accent is used unless the spec sets its own colour
+  let brand = null;
+  if (raw.brand !== undefined) {
+    const b = loadBrand(raw.brand);
+    if (!b) errors.push(`brand "${raw.brand}" not found - run: npm run brand -- https://their-site.com --name ${raw.brand}`);
+    else {
+      brand = {
+        name: b.name,
+        ...(b.font ? { font: b.font } : {}),
+        ...(b.assets?.logo ? { logo: b.assets.logo } : {}),
+        vars: b.cssVars || {},
+        assets: b.assets || {},
+      };
+      if (!accent && !lookKey && isHex(b.colors?.accent)) accent = b.colors.accent.toUpperCase();
+    }
+  }
   if (!accent && !lookKey) lookKey = looks[[...slug].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % looks.length];
   const base = accent || LOOKS[lookKey].accent;
   const pal = paletteFromAccent(base);
@@ -173,6 +242,7 @@ export function validateSpec(raw, { file = "spec" } = {}) {
     voice: typeof raw.voice === "string" && raw.voice.trim() ? raw.voice.trim() : "af_heart",
     speed: Number.isFinite(Number(raw.speed)) && Number(raw.speed) > 0 ? Number(raw.speed) : 1,
     theme,
+    ...(brand ? { brand } : {}),
     scenes: [],
   };
 
@@ -221,7 +291,7 @@ export function validateSpec(raw, { file = "spec" } = {}) {
     const where = `scene #${n} (${id}, ${type})`;
 
     // text fields: numbers -> strings, objects dropped
-    for (const k of ["say", "caption", "query", "kicker", "headline", "sub", "panelTitle", "badge", "value", "label", "cta", "align", "captionPos", "style", "motion", "photo"]) {
+    for (const k of ["say", "caption", "query", "kicker", "headline", "sub", "panelTitle", "badge", "value", "label", "cta", "align", "captionPos", "style", "motion", "photo", "html", "css", "timeline", "file", "block", "url", "text", "unit", "quote", "author", "role", "image"]) {
       if (s[k] === undefined || s[k] === null) continue;
       if (typeof s[k] === "number") s[k] = String(s[k]);
       if (typeof s[k] !== "string") {
@@ -257,11 +327,57 @@ export function validateSpec(raw, { file = "spec" } = {}) {
       if (!s.photo) errors.push(`${where}: missing "photo" (what the real photo shows, e.g. "Omaha beach landing 1944")`);
     } else if (type === "stock") {
       if (!s.query && !s.stockId) errors.push(`${where}: missing "query" (2-4 words describing the Pexels video, e.g. "dog running beach")`);
+    } else if (type === "html" || type === "block") {
+      // optional media: "query" (Pexels video), "photo" (real photo) or "image" (a file in my-video/public)
+      if (s.image) {
+        const rel = s.image.replace(/^\/+/, "").replace(/^\{\{\s*asset:|\}\}$/g, "").trim();
+        if (!existsSync(path.join(ENGINE, "public", rel))) errors.push(`${where}: image "${s.image}" not found in my-video/public (brand files look like "brand/<name>/desktop.png")`);
+        else s.image = rel;
+      }
     } else if (s.query || s.stockId || s.photo) {
       delete s.photo;
       fixes.push(`${where}: removed "query" - ${type} is a CSS design screen (no video behind it)`);
       delete s.query;
       delete s.stockId;
+    }
+
+    if (type === "html") {
+      if (s.file) {
+        const f = [path.resolve(WORKSPACE, s.file), path.join(SPECS, s.file)].find((p) => existsSync(p));
+        if (!f) errors.push(`${where}: file "${s.file}" not found (put it next to the spec, e.g. "specs/scenes/${id}.html")`);
+        else {
+          const parts = readHtmlFile(f);
+          s.html = [s.html, parts.html].filter(Boolean).join("\n");
+          s.css = [s.css, parts.css].filter(Boolean).join("\n");
+        }
+        delete s.file;
+      }
+      if (!s.html) errors.push(`${where}: missing "html" (your markup) or "file": "specs/scenes/${id}.html"`);
+      else for (const p of lintHtml(s.html, s.css || "")) errors.push(`${where}: ${p}`);
+    }
+
+    if (type === "block") {
+      if (!BLOCKS.includes(s.block)) errors.push(`${where}: "block" must be one of: ${BLOCKS.join(", ")}`);
+      else {
+        for (const need of BLOCK_NEEDS[s.block]) {
+          if (need === "media") {
+            if (!s.image && !s.photo && !s.query) errors.push(`${where}: block "${s.block}" needs "image" (brand screenshot), "photo" or "query" (Pexels video) to show inside it`);
+          } else if (need.includes("|")) {
+            if (!need.split("|").some((k) => (Array.isArray(s[k]) ? s[k].length : s[k]))) errors.push(`${where}: block "${s.block}" needs "${need.split("|").join('" or "')}"`);
+          } else if (Array.isArray(s[need]) ? !s[need].length : !s[need]) {
+            const shape = {
+              items: '[{ "title": "...", "text": "..." }]',
+              plans: '[{ "name": "Pro", "price": "$12", "period": "mo", "features": ["..."], "highlight": true }]',
+              bars: '[{ "label": "2024", "value": 120 }]',
+            }[need];
+            errors.push(`${where}: block "${s.block}" needs "${need}"${shape ? `: ${shape}` : ""}`);
+          }
+        }
+        if (Array.isArray(s.bars)) s.bars = s.bars.filter((b) => b && typeof b === "object").map((b) => ({ label: String(b.label ?? ""), value: Number(String(b.value).replace(/[^0-9.-]/g, "")) || 0, ...(b.highlight ? { highlight: true } : {}) }));
+        if (Array.isArray(s.items)) s.items = s.items.filter((x) => x && typeof x === "object").map((x) => ({ title: String(x.title ?? ""), ...(x.text ? { text: String(x.text) } : {}) }));
+        if (Array.isArray(s.words)) s.words = s.words.map(String);
+        if (Array.isArray(s.results)) s.results = s.results.map(String);
+      }
     }
     if (type === "text" && !s.headline) errors.push(`${where}: missing "headline" (3-7 words shown big on screen)`);
     if (type === "metric" && !s.value) errors.push(`${where}: missing "value" (the big number, e.g. "73%" or "1,200")`);

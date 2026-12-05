@@ -3,6 +3,7 @@
 import path from "node:path";
 import { loadSpec, printReport } from "./lib/spec.mjs";
 import { WORKSPACE } from "./lib/paths.mjs";
+import { lintHtmlScenes } from "./lib/layout-lint.mjs";
 
 const arg = process.argv.slice(2).find((a) => !a.startsWith("--"));
 if (!arg) {
@@ -13,6 +14,17 @@ const res = loadSpec(arg);
 const ok = printReport(res);
 if (!ok) process.exit(1);
 const { spec } = res;
+if (spec.scenes.some((s) => s.type === "html")) {
+  console.log("layout check of html scenes...");
+  const lint = await lintHtmlScenes(spec);
+  for (const w of lint.warnings) console.log(`warn: ${w}`);
+  if (lint.errors.length) {
+    console.log(`
+LAYOUT ERRORS (${lint.errors.length}) - edit the scene html/css, then run the same command again:`);
+    lint.errors.forEach((e, i) => console.log(`  ${i + 1}. ${e}`));
+    process.exit(1);
+  }
+}
 const words = spec.scenes.reduce((n, s) => n + s.say.split(/\s+/).length, 0);
 const stock = spec.scenes.filter((s) => s.type === "stock").length;
 const photos = spec.scenes.filter((s) => s.type === "photo").length;

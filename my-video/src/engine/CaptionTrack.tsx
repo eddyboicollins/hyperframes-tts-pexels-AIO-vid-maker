@@ -1,12 +1,13 @@
 import React, { useMemo } from "react";
 import { interpolate, useCurrentFrame, useVideoConfig } from "remotion";
-import { captions } from "../captions";
 import { inter } from "../fonts";
 import type { CaptionChunk, CaptionPos } from "./types";
 
 type Props = {
   id: string;
-  /** The scene line. Used to build word timings when captions.ts has none. */
+  /** Word timings for this scene (from the video spec). */
+  words?: CaptionChunk[];
+  /** The scene line. Used to build word timings when there are none. */
   text?: string;
   durationInFrames?: number;
   pos?: CaptionPos;
@@ -45,7 +46,7 @@ const activeIndex = (words: CaptionChunk[], time: number) => {
 };
 
 export const CaptionTrack: React.FC<Props> = ({
-  id,
+  words: timed,
   text = "",
   durationInFrames = 0,
   pos = "lower",
@@ -63,7 +64,7 @@ export const CaptionTrack: React.FC<Props> = ({
     () => fallbackWords(text, duration),
     [text, duration],
   );
-  const words = captions[id]?.length ? captions[id] : generated;
+  const words = timed?.length ? timed : generated;
 
   if (!words.length) return null;
 

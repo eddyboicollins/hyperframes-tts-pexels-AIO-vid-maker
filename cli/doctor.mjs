@@ -1,7 +1,18 @@
 #!/usr/bin/env node
 // npm run doctor -> one line per requirement. Every FAIL line says the exact fix.
 // Nothing here ever asks you to install system software except Node itself.
-import { ffmpegPath, ffprobePath, findBrowser, remotionCli } from "./lib/paths.mjs";
+import { createRequire } from "node:module";
+import path from "node:path";
+import { ENGINE, ffmpegPath, ffprobePath, findBrowser, remotionCli } from "./lib/paths.mjs";
+
+const hasPkg = (name) => {
+  try {
+    createRequire(path.join(ENGINE, "package.json")).resolve(`${name}/package.json`);
+    return true;
+  } catch {
+    return false;
+  }
+};
 
 const rows = [];
 const add = (ok, name, detail) => rows.push([ok, name, detail]);
@@ -9,6 +20,7 @@ const add = (ok, name, detail) => rows.push([ok, name, detail]);
 const [maj, min] = process.versions.node.split(".").map(Number);
 add(maj > 22 || (maj === 22 && min >= 13), "node", `v${process.versions.node} (need 22.13+; get it from nodejs.org if older)`);
 add(Boolean(remotionCli()), "video engine", remotionCli() ? "installed" : "missing - run: npm install");
+add(hasPkg("gsap"), "animation (gsap)", hasPkg("gsap") ? "installed" : "missing - run: npm install");
 add(Boolean(ffmpegPath()), "ffmpeg (npm)", ffmpegPath() || "missing - run: npm install");
 add(Boolean(ffprobePath()), "ffprobe (npm)", ffprobePath() || "missing - run: npm install");
 const browser = findBrowser();

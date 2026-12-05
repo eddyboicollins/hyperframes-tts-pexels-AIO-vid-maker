@@ -16,10 +16,12 @@
     "new": "node cli/new.mjs",
     "check": "node cli/check.mjs",
     "images": "node cli/images.mjs",
+    "brand": "node cli/brand.mjs",
     "make": "node my-video/scripts/pipeline.mjs",
     "status": "node cli/status.mjs",
     "verify": "node cli/verify.mjs",
     "preview": "node cli/preview.mjs",
+    "frame": "node cli/frame.mjs",
     "swap": "node cli/swap.mjs",
     "studio": "npm --workspace my-video run dev",
     "lint": "npm --workspace my-video run lint"

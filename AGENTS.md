@@ -68,7 +68,9 @@ Don't guess. If it says DONE, paste the `VIDEO LINK:` line. If it says stuck or 
 | `metric` | CSS design screen with a counting number | `say`, `value`, `label` |
 | `panel` | CSS card with rows | `say`, `panelTitle`, `rows: [{"label","value"}]` |
 | `split` | CSS before / after columns | `say`, `left` + `right`: `{"title","items":[...]}` |
-| `end` | CSS closing card | `say`, `headline` |
+| `end` | CSS closing card (shows the brand logo if the spec has a `brand`) | `say`, `headline` |
+| `block` | ready-made animated layout, you only fill data (see below) | `say`, `block`, + that block's fields |
+| `html` | YOUR own design: HTML + CSS animations (only if you can write good CSS) | `say`, `html` + `css`, or `"file": "specs/scenes/<id>.html"` |
 
 Rules the checker enforces: max 4 footage scenes (`stock`/`photo`) in a row, then a CSS screen (`text`/`metric`/`panel`/`split`).
 
@@ -87,6 +89,26 @@ If a `stock` query finds no Pexels video, `make` uses a real photo automatically
   - `"style"`: `grid`, `rings`, `stripes`, `dots`, `blocks`, `orbit`, `ghost` (giant outline word)
   - `"motion"` (headline animation): `rise`, `slide`, `type` (typewriter), `pop`
 - Highlight a key word of a `headline` in the accent colour with stars: `"headline": "Sleep is *medicine*"`.
+
+## Promoting a product / SaaS (blocks, html, brand)
+
+1. Get the real brand first: `npm run brand -- https://their-site.com` → then put `"brand": "<name>"` at the top of the spec.
+   It prints the files it saved (logo, `brand/<name>/desktop.png`, `mobile.png`, `tall.png`) and the colours/fonts.
+2. Use **blocks** (safe, any model). `"block"` + fields:
+   - `browser`: `"image": "brand/<name>/desktop.png"`, `"url"`, optional `"clicks": [{"x":0.3,"y":0.6,"at":1.2}]` (x/y 0-1, at = seconds)
+   - `phone`: `"image": "brand/<name>/mobile.png"` (or `"query"` for a Pexels video inside the phone)
+   - `features`: `"items": [{"title","text"}]` (2-4) · `pricing`: `"plans": [{"name","price","period","features":[],"highlight":true}]`
+   - `toast`: `"items": [{"title","text"}]` · `search`: `"text"`, `"results": []` · `chart`: `"bars": [{"label","value"}]`, `"unit"`
+   - `testimonial`: `"quote"`, `"author"`, `"role"` · `kinetic`: `"words": ["Ship", "*faster*"]`
+   - all blocks also take `"headline"` and `"kicker"`.
+3. Only if you write good CSS: **html** scenes. Rules:
+   - Animate with CSS `@keyframes` (they are synced to the video automatically). No `transition`, no `<script>`.
+   - Optional GSAP: `"timeline": "tl.from(q('.card'), {y: 80, opacity: 0, duration: 0.6});"` (`tl`, `q(selector)`, `gsap`, `root` are given).
+   - Colours/fonts: `var(--accent)`, `var(--fg)`, `var(--bg)`, `var(--muted)`, `var(--surface)`, `var(--font)`; `var(--p)` = scene progress 0-1.
+   - Images: `{{logo}}`, `{{asset:brand/<name>/desktop.png}}`, `{{media}}` (the scene's `"photo"`). Add `"query"` to put a Pexels video behind it.
+   - Keep text in the top 2/3 of the frame (captions sit lower). `npm run check` renders each html scene and lists
+     problems as text (off-screen, cut off, empty, under captions). Fix every `LAYOUT ERRORS` line and check again.
+   - Can see images? `npm run frame -- <slug> <scene-id> 1.5` saves one PNG of that scene at 1.5 s (after a make).
 
 ## Something broken?
 

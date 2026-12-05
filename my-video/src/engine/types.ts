@@ -3,6 +3,8 @@ export type CaptionChunk = { text: string; start: number; end: number };
 export type SceneType =
   | "stock"
   | "photo"
+  | "html"
+  | "block"
   | "text"
   | "panel"
   | "split"
@@ -64,6 +66,26 @@ export type SceneSpec = {
   // end
   cta?: string;
 
+  // html scene (agent-written HTML/CSS, optional GSAP timeline code)
+  html?: string;
+  css?: string;
+  timeline?: string;
+
+  // block scene (ready-made animated layouts filled with data)
+  block?: string;
+  url?: string;
+  clicks?: { x?: number; y?: number; at?: number }[];
+  items?: { title: string; text?: string }[];
+  plans?: { name: string; price: string; period?: string; features?: string[]; highlight?: boolean }[];
+  text?: string;
+  results?: string[];
+  bars?: { label: string; value: number; highlight?: boolean }[];
+  unit?: string;
+  quote?: string;
+  author?: string;
+  role?: string;
+  words?: string[];
+
   // CSS design screens: backdrop + headline motion (auto-rotated when omitted)
   style?: string;
   motion?: string;
@@ -74,6 +96,14 @@ export type SceneSpec = {
   muted?: string;
   accent?: string;
   top?: number;
+};
+
+export type BrandTokens = {
+  name: string;
+  font?: string;
+  logo?: string;
+  vars?: Record<string, string>;
+  assets?: Record<string, string>;
 };
 
 export type Theme = {
@@ -92,6 +122,10 @@ export type VideoSpec = {
   height: number;
   fps: number;
   theme: Theme;
+  /** Word timings per scene id (written by the pipeline). */
+  captions?: Record<string, CaptionChunk[]>;
+  /** Brand kit tokens + assets (npm run brand), for html scenes, blocks and the end card. */
+  brand?: BrandTokens;
   /** Optional bed track. src is a public/ path (e.g. audio/my-slug/bed.mp3). */
   music?: { src: string; volume?: number };
   scenes: SceneSpec[];

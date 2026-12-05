@@ -12,6 +12,8 @@ import {
 import { inter } from "../fonts";
 import { CaptionTrack } from "./CaptionTrack";
 import { DesignBackdrop, Headline, pickDesign } from "./designs";
+import { HtmlScene } from "./HtmlScene";
+import { BlockScene } from "./blocks";
 import type { HeadlineMotion } from "./designs";
 import type { Column, SceneSpec, VideoSpec } from "./types";
 
@@ -142,11 +144,12 @@ const Backdrop: React.FC<{ scene: SceneSpec; index?: number }> = ({ scene, index
   const { width, height } = useVideoConfig();
   if (!scene.src) return null;
   const push = interpolate(frame, [0, Math.max(1, scene.durationInFrames)], [1.02, 1.08], clamp);
-  const letterbox = scene.type !== "photo" && height > width && (scene.mediaAspect ?? 0) > 1.05;
+  const still = scene.type === "photo" || !/\.(mp4|mov|webm|m4v)$/i.test(scene.src);
+  const letterbox = !still && height > width && (scene.mediaAspect ?? 0) > 1.05;
 
   return (
     <>
-      {scene.type === "photo" ? (
+      {still ? (
         <PhotoLayer scene={scene} index={index} />
       ) : letterbox ? (
         <LetterboxVideo scene={scene} push={push} />
@@ -345,6 +348,7 @@ export const SceneView: React.FC<{ scene: SceneSpec; spec: VideoSpec }> = ({ sce
   const caption = (
     <CaptionTrack
       id={capId}
+      words={spec.captions?.[capId]}
       text={captionText}
       durationInFrames={scene.durationInFrames}
       pos={scene.captionPos}
@@ -399,6 +403,26 @@ export const SceneView: React.FC<{ scene: SceneSpec; spec: VideoSpec }> = ({ sce
             />
           </div>
         ) : null}
+        {caption}
+      </AbsoluteFill>
+    );
+  }
+
+  if (scene.type === "html") {
+    return (
+      <AbsoluteFill style={{ backgroundColor: bg, fontFamily: inter }}>
+        {scene.src ? <Backdrop scene={scene} index={spec.scenes.findIndex((x) => x.id === scene.id)} /> : null}
+        <HtmlScene scene={scene} spec={spec} transparent={Boolean(scene.src)} />
+        {caption}
+      </AbsoluteFill>
+    );
+  }
+
+  if (scene.type === "block") {
+    return (
+      <AbsoluteFill style={{ backgroundColor: bg, fontFamily: inter }}>
+        {design}
+        <BlockScene scene={scene} spec={spec} fg={fg} muted={muted} accent={accent} surface={theme.surface} hairline={theme.hairline} />
         {caption}
       </AbsoluteFill>
     );
@@ -581,6 +605,19 @@ export const SceneView: React.FC<{ scene: SceneSpec; spec: VideoSpec }> = ({ sce
           gap: 48,
         }}
       >
+        {spec.brand?.logo ? (
+          <Img
+            src={staticFile(spec.brand.logo)}
+            style={{
+              width: Math.round(base * 0.32),
+              height: "auto",
+              maxHeight: Math.round(base * 0.16),
+              objectFit: "contain",
+              // SVG logos are usually one dark colour: show them white on our dark ground
+              filter: /\.svg$/i.test(spec.brand.logo) ? "brightness(0) invert(1)" : undefined,
+            }}
+          />
+        ) : null}
         <Headline
           text={scene.headline || spec.title}
           motion={look.motion}
