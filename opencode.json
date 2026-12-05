@@ -1,0 +1,42 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "default_agent": "video",
+  "mcp": {
+    "servers": {
+      "video": {
+        "type": "local",
+        "command": ["node", "cli/mcp.mjs"],
+        "cwd": ".",
+        "codemode": false,
+        "protocol": "legacy"
+      }
+    }
+  },
+  "permissions": [
+    { "action": "read", "resource": "archive/*", "effect": "deny" },
+    { "action": "read", "resource": "outputs/*", "effect": "deny" },
+    { "action": "read", "resource": "my-video/.tmp/*", "effect": "deny" }
+  ],
+  "agents": {
+    "video": {
+      "description": "Makes narrated videos with this repo's video tools (Pexels, real photos, design screens, voice, captions). Locked to the video tools and specs/.",
+      "mode": "primary",
+      "color": "#E4572E",
+      "permissions": [
+        { "action": "*", "resource": "*", "effect": "deny" },
+        { "action": "video_*", "resource": "*", "effect": "allow" },
+        { "action": "read", "resource": "AGENTS.md", "effect": "allow" },
+        { "action": "read", "resource": "README.md", "effect": "allow" },
+        { "action": "read", "resource": "specs/*", "effect": "allow" },
+        { "action": "edit", "resource": "specs/*", "effect": "allow" },
+        { "action": "websearch", "resource": "*", "effect": "allow" },
+        { "action": "webfetch", "resource": "*", "effect": "allow" },
+        { "action": "question", "resource": "*", "effect": "allow" },
+        { "action": "todo*", "resource": "*", "effect": "allow" },
+        { "action": "shell", "resource": "npm run *", "effect": "allow" },
+        { "action": "shell", "resource": "npm run doctor*", "effect": "allow" },
+        { "action": "shell", "resource": "npm install", "effect": "ask" }
+      ]
+    }
+  }
+}

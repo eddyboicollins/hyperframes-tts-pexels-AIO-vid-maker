@@ -7,6 +7,22 @@ Everything is already set up by `npm install`.
 sizes, lengths and licences. You read them, think, and decide. You never need to see images - the text is enough.
 Nothing is rendered until you have checked every scene's media (`npm run assets`).
 
+**Do you have tools named `video_...`?** (opencode in this repo gives them to you.) Then use them instead of shell
+commands and instead of editing the JSON file - same steps, safer:
+
+| step | tool |
+|---|---|
+| 1. create the spec | `video_new_video` (topic, platform, length) |
+| 2. write every scene | `video_update_scene` (one scene per call: `set` the fields), `video_list_scenes` to see them all, `video_add_scene` / `video_remove_scene` |
+| look & design | `video_update_video` (look, accent, design, title) |
+| 3. pick media yourself | `video_search_videos` (then set `stockId`), `video_search_photos` (then set `type: photo` + `photoUrl`) |
+| 4. check | `video_check` until SPEC OK |
+| 5. media check | `video_find_media` (runs until all scenes are done; then handle CHECK lines) |
+| 6. render | `video_make_video` -> tell the user its line and STOP |
+| when asked | `video_status` (progress or VIDEO LINK) · `video_brand_kit` (product videos) · `video_look_at_scene` (only if you can see images) |
+
+Without those tools, use the `npm run` commands below.
+
 ## Never do these
 
 - Never read `my-video/`, `tools/`, `node_modules/`, `archive/`, `outputs/` or any spec except the one `npm run new` just made. You don't need them, and they will confuse you.

@@ -16,27 +16,41 @@ Built so a cheap or local model (no vision needed) can drive it. **AI agents: re
 - **Node.js 22.13+** and an internet connection. That's all.
 - `npm install` brings the video engine (Remotion), FFmpeg, and its own Chrome.
   No Python, no system FFmpeg, no browser install, no API keys.
-- **AI model:** anything with tool calling at roughly 30B or bigger (e.g. Nemotron 3.5 Lightning 30B or larger).
-  Tiny local models (~2B, like LFM3 1.7B) overthink, skip AGENTS.md and fail. Use them only for chat.
+- **AI model:** anything with tool calling. ~30B (e.g. Nemotron 3.5 Lightning 30B) handles long videos; ~9B local models
+  (Qwen 3.5 9B) work best with shorter videos (60-90 s) and a context length of 32k+ in LM Studio.
+  Tiny models (~2B, like LFM3 1.7B) can't hold the rules; use them only for chat.
 
-## Use
+## Agents (opencode)
+
+Open this folder in [opencode](https://opencode.ai) and just ask for a video. The repo's `opencode.json` sets up:
+
+- a default **`video` agent** that can only use the video tools, read/edit `specs/`, search the web and run `npm run ...`
+  (no scripts, no reading engine code or old videos, no installing), so even small models can't wander off;
+- an MCP server (`cli/mcp.mjs`, no dependencies) with typed tools: `video_new_video`, `video_update_scene`,
+  `video_list_scenes`, `video_search_videos`, `video_search_photos`, `video_check`, `video_find_media`,
+  `video_make_video`, `video_status`, `video_brand_kit`, `video_look_at_scene` (returns a picture for vision models), ...
+
+Other MCP clients can use the same server: `node cli/mcp.mjs` (stdio).
+
+## Use (by hand or any agent)
 
 ```
 git clone https://github.com/eddyboicollins/agent-video-factory.git
 cd agent-video-factory
 npm install
 npm run doctor
-npm run new -- "why the sea is salty" --aspect 9:16 --seconds 45
+npm run new -- "why the sea is salty" --for shorts --seconds 45
 ```
 
-Edit `specs/<slug>.json` (replace every `WRITE ...`), then:
+Fill `specs/<slug>.json` (replace every `WRITE ...`), then:
 
 ```
 npm run check -- specs/<slug>.json
+npm run assets -- specs/<slug>.json
 npm run make -- specs/<slug>.json
 ```
 
-Output: `outputs/<slug>/video/<slug>-<w>x<h>.mp4`. Try it right away with `npm run make -- examples/example-9x16.json`.
+Output: `outputs/<slug>/video/<slug>-<w>x<h>.mp4`. Try it right away with `npm run make -- examples/example-9x16.json --auto`.
 
 ## Commands
 
