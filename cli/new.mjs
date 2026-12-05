@@ -4,7 +4,7 @@
 // The agent only replaces every "WRITE ..." value with real content.
 import { cpSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { OUTPUTS, SPECS, WORKSPACE } from "./lib/paths.mjs";
+import { SPECS, WORKSPACE } from "./lib/paths.mjs";
 import { LOOKS } from "./lib/spec.mjs";
 
 const argv = process.argv.slice(2);
@@ -31,7 +31,7 @@ if (existsSync(file) && !argv.includes("--force")) {
   process.exit(1);
 }
 
-// Old specs and videos from earlier topics confuse agents (they read them and copy
+// Old specs from earlier topics confuse agents (they read them and copy
 // them). Move them out of sight into archive/<time>/ - nothing is deleted.
 // This must NEVER stop a new video: a folder Windows won't move (open in a viewer,
 // Explorer, a player...) is copied instead, or simply left where it is.
@@ -65,10 +65,9 @@ if (existsSync(file) && !argv.includes("--force")) {
     const scenes = path.join(SPECS, "scenes");
     if (existsSync(scenes)) for (const f of readdirSync(scenes)) move(path.join(scenes, f), path.join("specs", "scenes"));
   }
-  if (existsSync(OUTPUTS)) {
-    for (const d of readdirSync(OUTPUTS)) if (d !== slug) move(path.join(OUTPUTS, d), "outputs");
-  }
-  if (moved) console.log(`moved ${moved} old spec(s)/video(s) to archive/${stamp}/ (never open archive/)`);
+  // outputs/ is never touched: finished videos keep their links working
+  // (other sessions may still be rendering or sharing them). Agents never read outputs/.
+  if (moved) console.log(`moved ${moved} old spec(s) to archive/${stamp}/ (never open archive/)`);
   if (left) console.log(`(${left} old item(s) were in use and stayed put - that's fine, just continue)`);
 }
 

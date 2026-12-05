@@ -21,7 +21,7 @@ Everything is already set up by `npm install`. Follow these steps exactly. Do no
    before writing. Use only what you found; never invent numbers. Skip this when the user gave the facts or the topic
    is timeless (e.g. "why the sea is salty"). No web search tool? Write only what you are sure of.
 1. Create the spec (pick `9:16` or `16:9`, and the length in seconds; 12 minutes = `--seconds 720`).
-   This is always the first command. It also moves old specs/videos out of the way.
+   This is always the first command. It also moves old specs out of the way (finished videos stay put, their links keep working).
    ```
    npm run new -- "dogs" --aspect 9:16 --seconds 45
    ```
