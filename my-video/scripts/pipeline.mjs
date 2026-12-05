@@ -15,7 +15,7 @@
  * Re-running is cheap: unchanged lines and downloaded clips are reused.
  */
 import { copyFile, mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
-import { existsSync, openSync, writeFileSync } from "node:fs";
+import { existsSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { spawn } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -246,17 +246,49 @@ const matchOf = (rec, scene) => {
 };
 const sceneSeconds = (s) => s.say.split(/\s+/).length / 2.6 + 0.4;
 
-/** npm run assets: print what every footage scene got, flag doubtful picks, write the picks into the spec. */
-async function assetsReport() {
-  const raw = JSON.parse((await readFile(loaded.path, "utf8")).replace(/^﻿/, ""));
+/** npm run assets: batch limits - each run finishes in about a minute, so agents never wait on it. */
+const BATCH_MS = 55000;
+const BATCH_MAX = 12;
+const batchStart = Date.now();
+const processed = [];
+const deferred = [];
+
+/** Write one scene's pick into the spec file right away (re-read first: never lose the agent's edits). */
+function savePick(scene) {
+  const r = mediaReport[scene.id];
+  if (!r) return;
+  try {
+    const raw = JSON.parse(readFileSync(loaded.path, "utf8").replace(/^﻿/, ""));
+    const idx = spec.scenes.indexOf(scene);
+    const target = (raw.scenes || []).find((x) => x && x.id === scene.id) || raw.scenes?.[idx];
+    if (!target || typeof target !== "object") return;
+    delete target.stockId;
+    delete target.photoUrl;
+    Object.assign(target, r.pick);
+    writeFileSync(loaded.path, JSON.stringify(raw, null, 2) + "\n");
+  } catch (e) {
+    console.log(`(could not save the pick for ${scene.id}: ${e.message})`);
+  }
+}
+
+/** npm run assets: print what this batch got, flag doubtful picks. Picks are already saved. */
+function assetsReport() {
   const rel = path.relative(WORKSPACE, loaded.path).split(path.sep).join("/");
-  console.log(`\nASSETS REPORT - "${spec.title}" - read every scene. Lines with CHECK need your decision.\n`);
+  const footage = spec.scenes.filter(needsMedia);
+  // media already used by scenes picked in earlier runs (for duplicate checks)
   const used = new Map();
+  for (const s of footage) {
+    if (processed.includes(s.id)) continue;
+    if (s.stockId) used.set(JSON.stringify({ stockId: Number(s.stockId) }), s.id);
+    if (s.photoUrl) used.set(JSON.stringify({ photoUrl: s.photoUrl }), s.id);
+  }
   let checks = 0;
   let missing = 0;
-  spec.scenes.forEach((s, i) => {
-    if (!needsMedia(s) && !mediaReport[s.id]) return; // CSS design screen, nothing to fetch
-    const r = mediaReport[s.id];
+  if (processed.length) console.log(`\nASSETS REPORT - ${processed.length} scene(s) this run. Lines with CHECK need your decision.\n`);
+  for (const id of processed) {
+    const s = spec.scenes.find((x) => x.id === id);
+    const i = spec.scenes.indexOf(s);
+    const r = mediaReport[id];
     const asked = s.query || s.photo || "";
     console.log(`#${i + 1} ${s.id}  say: "${s.say.slice(0, 110)}" (~${sceneSeconds(s).toFixed(1)}s)`);
     if (asked) console.log(`   asked for: "${asked}"`);
@@ -264,43 +296,40 @@ async function assetsReport() {
       missing++;
       console.log(`   NONE: ${(pexelsErrors.find((e) => e.startsWith(s.id + ":")) || "nothing found").replace(/^[^:]+:\s*/, "")}`);
       console.log(`   CHECK: use simpler words in "query", or search yourself: npm run pexels -- "words"  /  npm run images -- "words"\n`);
-      return;
+      continue;
     }
     console.log(`   got: ${r.line}`);
     const m = r.match;
     if (m.queryAll.length) console.log(`   matches your words: ${m.query.length}/${m.queryAll.length}${m.query.length ? ` (${m.query.join(", ")})` : ""}${m.say.length ? ` + from the sentence: ${m.say.join(", ")}` : ""}`);
-    const flags2 = [];
-    if (m.queryAll.length && !m.query.length && !m.say.length) flags2.push("CHECK: its title/tags share none of your words - probably the wrong shot");
-    if (r.kind === "pexels" && r.duration && r.duration + 0.5 < sceneSeconds(s)) flags2.push(`CHECK: clip is ${r.duration}s but the scene is ~${sceneSeconds(s).toFixed(1)}s - pick a longer clip`);
-    if (r.kind === "photo" && r.width && r.width < 1000) flags2.push(`CHECK: photo is only ${r.width}px wide - will look soft`);
+    const notes = [];
+    if (m.queryAll.length && !m.query.length && !m.say.length) notes.push("CHECK: its title/tags share none of your words - probably the wrong shot");
+    if (r.kind === "pexels" && r.duration && r.duration + 0.5 < sceneSeconds(s)) notes.push(`CHECK: clip is ${r.duration}s but the scene is ~${sceneSeconds(s).toFixed(1)}s - pick a longer clip`);
+    if (r.kind === "photo" && r.width && r.width < 1000) notes.push(`CHECK: photo is only ${r.width}px wide - will look soft`);
     const key = JSON.stringify(r.pick);
-    if (used.has(key)) flags2.push(`CHECK: same media as ${used.get(key)} - pick a different one`);
+    if (used.has(key)) notes.push(`CHECK: same media as ${used.get(key)} - pick a different one`);
     used.set(key, s.id);
-    if (r.why) flags2.push(`note: ${r.why}, so a real photo was used`);
-    if (r.searched) flags2.push(`note: your words found nothing, it searched "${r.searched}"`);
-    for (const f of flags2) console.log(`   ${f}`);
-    checks += flags2.filter((f) => f.startsWith("CHECK")).length;
+    if (r.why) notes.push(`note: ${r.why}, so a real photo was used`);
+    if (r.searched) notes.push(`note: your words found nothing, it searched "${r.searched}"`);
+    for (const n of notes) console.log(`   ${n}`);
+    checks += notes.filter((n) => n.startsWith("CHECK")).length;
     if (r.alts?.length) console.log(`   other clips: ${r.alts.join(" | ")}  -> to swap set "stockId": <id>`);
-    // write the pick into the spec so make renders exactly what was checked
-    const target = raw.scenes?.[i];
-    if (target && typeof target === "object") {
-      delete target.stockId;
-      delete target.photoUrl;
-      Object.assign(target, r.pick);
-    }
     console.log("");
-  });
-  writeFileSync(loaded.path, JSON.stringify(raw, null, 2) + "\n");
-  console.log(`picks written into ${rel} ("stockId" = Pexels video, "photoUrl" = real photo).`);
+  }
+  const done = footage.length - deferred.length - missing;
+  console.log(`media: ${done} of ${footage.length} footage scenes have a pick (saved in ${rel}).`);
   if (missing || checks) {
-    console.log(`\nASSETS: ${missing} scene(s) without media, ${checks} CHECK line(s). For each one, choose:`);
+    console.log(`\n${missing} scene(s) without media, ${checks} CHECK line(s) above. For each one, choose:`);
     console.log(`  - another clip from "other clips": set "stockId": <id>`);
     console.log(`  - search yourself: npm run pexels -- "words"  (videos)   or   npm run images -- "words"  (real photos, set "photoUrl")`);
-    console.log(`  - new words: change "query" and delete "stockId", then run assets again`);
+    console.log(`  - new words: change "query" and delete "stockId"/"photoUrl" - the next assets run searches it again`);
     console.log(`  - or make it a design screen instead (text / metric / block / html)`);
-    console.log(`Then run: npm run assets -- ${rel}   (a CHECK you have judged fine can stay; make only needs every scene to have media)`);
+    console.log(`  (a CHECK you judged fine can stay)`);
+  }
+  if (deferred.length || missing) {
+    console.log(`\nASSETS NOT DONE: ${deferred.length + missing} scene(s) still need media. Run the same command again now: npm run assets -- ${rel}`);
+    console.log("(each run handles the next scenes and takes about a minute - wait for it to finish, don't run it in the background)");
   } else {
-    console.log(`\nASSETS OK - every footage scene has checked media. Next: npm run make -- ${rel}`);
+    console.log(`\nASSETS DONE - every footage scene has media. Fix any CHECK you disagree with, then: npm run make -- ${rel}`);
   }
 }
 
@@ -401,7 +430,36 @@ for (const s of spec.scenes) {
   }
 }
 const stockScenes = spec.scenes.filter((s) => s.type === "stock" || s.type === "photo" || ((s.type === "html" || s.type === "block") && (s.photo || s.query || s.photoUrl || s.stockId)));
+// npm run assets: one run at a time per spec (a second one just says so and exits)
+const assetsLock = path.join(outDir, "assets.lock");
+if (ASSETS) {
+  try {
+    if (Date.now() - statSync(assetsLock).mtimeMs < 150000) {
+      console.log("\nASSETS ALREADY RUNNING for this spec (started less than 2 min ago).");
+      console.log("Do not start another one and do not read any files. Wait for that command's own output.");
+      process.exit(0);
+    }
+  } catch {
+    /* not running */
+  }
+  writeFileSync(assetsLock, String(process.pid));
+  // media picked in earlier runs: never pick it again for another scene
+  for (const s of stockScenes) {
+    if (s.stockId) usedIds.add(String(s.stockId));
+    if (s.photoUrl) usedImages.add(s.photoUrl);
+  }
+  process.on("exit", () => rmSync(assetsLock, { force: true }));
+}
 for (const [i, scene] of stockScenes.entries()) {
+  if (ASSETS) {
+    if (scene.stockId || scene.photoUrl) continue; // picked in an earlier run (delete the pick to search again)
+    if (processed.length >= BATCH_MAX || Date.now() - batchStart > BATCH_MS) {
+      deferred.push(scene.id);
+      continue;
+    }
+    processed.push(scene.id);
+    console.log(`media ${processed.length} (scene ${spec.scenes.indexOf(scene) + 1}) ${scene.id}...`);
+  }
   const label = `media ${i + 1}/${stockScenes.length} ${scene.id}`;
   const tick = () => progress.set("pexels", (i + 1) / stockScenes.length, `pexels/photos ${i + 1}/${stockScenes.length}`);
   try {
@@ -491,11 +549,13 @@ for (const [i, scene] of stockScenes.entries()) {
   } catch (e) {
     pexelsErrors.push(`${scene.id}: ${e.message.split("\n")[0]}`);
     console.log(`${label} FAIL ${e.message.split("\n")[0]}`);
+  } finally {
+    if (ASSETS && processed.includes(scene.id)) savePick(scene);
   }
 }
 await writeFile(path.join(stockDir, "stock-map.json"), JSON.stringify(stockMap, null, 2));
 if (ASSETS) {
-  await assetsReport();
+  assetsReport();
   process.exit(0);
 }
 if (pexelsErrors.length) {

@@ -48,6 +48,7 @@ Output: `outputs/<slug>/video/<slug>-<w>x<h>.mp4`. Try it right away with `npm r
 | `npm run pexels -- "words"` | text list of 20 real Pexels videos (id, length, size, title, tags) - pick one with `"stockId"` |
 | `npm run images -- "what the photo shows"` | text list of real photos (Wikimedia, Openverse, Archive, web) with size, licence, description, url - pick one with `"photoUrl"` |
 | `npm run assets -- specs/x.json` | finds + checks media for every scene, prints a report, writes the picks into the spec (required before make) |
+| `npm run scenes -- specs/x.json` | one line per scene: position, id, type, sentence, media picked or not |
 | `npm run check -- specs/x.json` | lists every spec problem, one line each, with the fix |
 | `npm run make -- specs/x.json` | checks, then renders in the background (Pexels → voice → captions → render → verify) and pops a desktop notification when done. `--foreground` waits instead |
 | `npm run status` | % done + time left of the video being made, or its link when done |

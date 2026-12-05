@@ -17,6 +17,7 @@
     "check": "node cli/check.mjs",
     "images": "node cli/images.mjs",
     "pexels": "node cli/pexels.mjs",
+    "scenes": "node cli/scenes.mjs",
     "assets": "node my-video/scripts/pipeline.mjs --assets",
     "brand": "node cli/brand.mjs",
     "make": "node my-video/scripts/pipeline.mjs",

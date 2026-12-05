@@ -32,4 +32,8 @@ console.log(
   `SPEC OK: ${spec.scenes.length} scenes (${stock} Pexels video, ${photos} photo, ${spec.scenes.length - stock - photos} CSS screens), ` +
     `${spec.width}x${spec.height}, about ${Math.round(words / 2.6)}s of voice`,
 );
-console.log(`next: npm run make -- ${path.relative(WORKSPACE, res.path).replace(/\\/g, "/")}`);
+const rel = path.relative(WORKSPACE, res.path).split(path.sep).join("/");
+const needs = (s) => s.type === "stock" || s.type === "photo" || ((s.type === "html" || s.type === "block") && (s.query || s.photo || s.photoUrl || s.stockId));
+const unpicked = spec.scenes.filter((s) => needs(s) && !s.stockId && !s.photoUrl).length;
+if (unpicked) console.log(`next: npm run assets -- ${rel}   (${unpicked} footage scene(s) still need media; about a minute per run)`);
+else console.log(`next: npm run make -- ${rel}`);

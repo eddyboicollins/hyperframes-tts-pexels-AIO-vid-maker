@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-// npm run new -- "topic" [--aspect 9:16|16:9] [--seconds 60] [--slug my-slug] [--force]
+// npm run new -- "topic" [--for youtube|shorts|tiktok|reels|instagram] [--aspect 9:16|16:9] [--seconds 60 | 180-240 | 3-4m] [--slug my-slug] [--force]
 // Writes specs/<slug>.json with the right number of scenes and the right rhythm.
 // The agent only replaces every "WRITE ..." value with real content.
-import { cpSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { SPECS, WORKSPACE } from "./lib/paths.mjs";
 import { LOOKS, pickDesignFor } from "./lib/spec.mjs";
@@ -12,14 +12,39 @@ const opt = (name, def) => {
   const i = argv.indexOf(name);
   return i >= 0 && argv[i + 1] && !argv[i + 1].startsWith("--") ? argv[i + 1] : def;
 };
-const valueFlags = new Set(["--aspect", "--seconds", "--slug"]);
+const valueFlags = new Set(["--aspect", "--seconds", "--slug", "--for"]);
 const topic = argv.filter((a, i) => !a.startsWith("--") && !valueFlags.has(argv[i - 1])).join(" ").trim();
 if (!topic) {
-  console.log('usage: npm run new -- "your topic" --aspect 9:16 --seconds 60');
+  console.log('usage: npm run new -- "your topic" --for youtube --seconds 210   (or --for shorts / tiktok / reels, or --aspect 9:16|16:9)');
   process.exit(1);
 }
-const aspect = opt("--aspect", "9:16") === "16:9" ? "16:9" : "9:16";
-const seconds = Math.max(15, Math.min(1800, Number(opt("--seconds", 60)) || 60));
+// platform -> shape: a YouTube video is 16:9; Shorts / TikTok / Reels / stories are 9:16
+const platform = String(opt("--for", "")).toLowerCase();
+const VERTICAL = ["shorts", "short", "yt-shorts", "tiktok", "reels", "reel", "instagram", "ig", "story", "stories", "snapchat", "vertical"];
+const HORIZONTAL = ["youtube", "yt", "video", "horizontal", "landscape", "web", "linkedin", "twitter", "x"];
+let aspect = opt("--aspect", "") === "16:9" ? "16:9" : opt("--aspect", "") === "9:16" ? "9:16" : "";
+if (!aspect && VERTICAL.includes(platform)) aspect = "9:16";
+if (!aspect && HORIZONTAL.includes(platform)) aspect = "16:9";
+if (!aspect) aspect = "9:16";
+if (platform && ![...VERTICAL, ...HORIZONTAL].includes(platform)) console.log(`(--for "${platform}" unknown - using ${aspect}; use youtube, shorts, tiktok, reels or instagram)`);
+// length: "90", "180-240" (the middle is used), "3-4m" / "3-4min" (minutes), "1:30"
+function parseSeconds(v) {
+  if (v === undefined) return 60;
+  const t = String(v).toLowerCase().replace(/\s+/g, "").replace(/[–—]|to/g, "-");
+  const mins = /m(in)?(ute)?s?$/.test(t);
+  const m = t.match(/^(\d+(?:\.\d+)?)(?:-(\d+(?:\.\d+)?))?/);
+  if (/^\d+:\d{2}$/.test(t)) {
+    const [a, b] = t.split(":").map(Number);
+    return a * 60 + b;
+  }
+  if (!m) return 60;
+  const lo = Number(m[1]);
+  const hi = m[2] ? Number(m[2]) : lo;
+  const mid = (lo + hi) / 2;
+  return Math.round(mins ? mid * 60 : mid);
+}
+const asked = opt("--seconds", undefined);
+const seconds = Math.max(15, Math.min(1800, asked === undefined ? (aspect === "16:9" ? 180 : 60) : parseSeconds(asked) || 60));
 const slug = (opt("--slug", topic) || topic)
   .toLowerCase()
   .replace(/[^a-z0-9]+/g, "-")
@@ -60,10 +85,12 @@ if (existsSync(file) && !argv.includes("--force")) {
     }
   };
   if (existsSync(SPECS)) {
-    for (const f of readdirSync(SPECS)) if (f.endsWith(".json") && f !== `${slug}.json`) move(path.join(SPECS, f), "specs");
+    // a spec edited in the last 3 hours may belong to another chat that is still working on it: leave it
+    const recent = (p) => Date.now() - statSync(p).mtimeMs < 3 * 3600 * 1000;
+    for (const f of readdirSync(SPECS)) if (f.endsWith(".json") && f !== `${slug}.json` && !recent(path.join(SPECS, f))) move(path.join(SPECS, f), "specs");
     // old html scene files from earlier videos
     const scenes = path.join(SPECS, "scenes");
-    if (existsSync(scenes)) for (const f of readdirSync(scenes)) move(path.join(scenes, f), path.join("specs", "scenes"));
+    if (existsSync(scenes)) for (const f of readdirSync(scenes)) if (!recent(path.join(scenes, f))) move(path.join(scenes, f), path.join("specs", "scenes"));
   }
   // outputs/ is never touched: finished videos keep their links working
   // (other sessions may still be rendering or sharing them). Agents never read outputs/.
@@ -116,15 +143,15 @@ const spec = {
 mkdirSync(SPECS, { recursive: true });
 writeFileSync(file, JSON.stringify(spec, null, 2) + "\n");
 const rel = path.relative(WORKSPACE, file).split(path.sep).join("/");
-console.log(`created ${rel} (${count} scenes, about ${seconds}s, ${aspect})`);
+console.log(`created ${rel} (${count} scenes, about ${seconds}s, ${aspect}${platform ? ` for ${platform}` : ""})`);
 console.log("");
-console.log("next (AGENTS.md has the details):");
+console.log("next (AGENTS.md has the details) - one command at a time, each finishes by itself:");
 console.log(`  1. edit ${rel}: replace EVERY value that starts with WRITE ("say" = ONE sentence, under 28 words)`);
-console.log(`     - decide each footage scene's source: Pexels video ("query"), a real photo ("type": "photo"), or a design screen`);
+console.log(`     - footage scenes: generic things -> Pexels ("query"); a specific person/game/product/place/event -> "type": "photo" + "photo"`);
 console.log(`     - make the look yours: "look" (${look}) and "design" (${JSON.stringify(design)}) - see AGENTS.md "Design the video"`);
 if (count > 30) {
   console.log(`     - ${count} scenes is long: fill 20 scenes, run check, fix, then the next 20. Never rewrite the whole file at once.`);
 }
-console.log(`  2. npm run check -- ${rel}     (keeps the length at ${seconds}s: don't delete scenes)`);
-console.log(`  3. npm run assets -- ${rel}    (finds media for every scene, shows what it got, you fix bad picks)`);
-console.log(`  4. npm run make -- ${rel}`);
+console.log(`  2. npm run check -- ${rel}     (fix every SPEC ERRORS line; npm run scenes -- ${rel} lists all scenes)`);
+console.log(`  3. npm run assets -- ${rel}    (about a minute per run; run it again until it says ASSETS DONE)`);
+console.log(`  4. npm run make -- ${rel}      (returns at once; tell the user and stop)`);

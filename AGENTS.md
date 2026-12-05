@@ -17,6 +17,8 @@ Nothing is rendered until you have checked every scene's media (`npm run assets`
 - Never edit files in `my-video/` or `tools/`. You only write `specs/<slug>.json` (and `specs/scenes/*.html`).
 - Never use other TTS or music. Never turn captions off.
 - Never chain commands with `&&` (PowerShell). Run one command at a time, from the repo root.
+- Never run a command in the background, and never read a running command's output file or poll it. Every command here finishes by itself in about a minute or less - just wait for its output.
+- Never write scripts (Python, Node, PowerShell) to read or edit the spec. To see all scenes: `npm run scenes -- specs/<slug>.json`. To change one: edit that scene in the file.
 
 ## Steps
 
@@ -24,10 +26,12 @@ Nothing is rendered until you have checked every scene's media (`npm run assets`
    Ask the user in one short line before anything else. Need facts you aren't sure of (recent events, dates, numbers,
    names, "latest", prices, releases)? Use your web search tool once or twice. Use only what you found; never invent
    numbers. Timeless topic or the user gave the facts? Skip this.
-1. Create the spec (pick `9:16` or `16:9`, and the length the user asked for; 1:30 = `--seconds 90`, 12 minutes = `--seconds 720`).
+1. Create the spec. Say where it goes and how long, the way the user said it:
    ```
-   npm run new -- "dogs" --aspect 9:16 --seconds 45
+   npm run new -- "dogs" --for youtube --seconds 3-4m
    ```
+   - `--for`: `youtube` (16:9), or `shorts` / `tiktok` / `reels` / `instagram` (9:16). Not said? Ask, or use 16:9 for YouTube-style videos.
+   - `--seconds`: `45`, `90`, `1:30`, `180-240` or `3-4m` (a range uses the middle). Not said? 60 for vertical, 180 for YouTube.
    It writes the right number of scenes for that length. Keep them: `check` fails if the video gets too short.
 2. **Write.** Open `specs/<slug>.json` and replace **every** value that starts with `WRITE`:
    - `say`: ONE spoken sentence, under 28 words. Every scene has one. Together they tell one story: hook, then why, then payoff.
@@ -56,6 +60,8 @@ Nothing is rendered until you have checked every scene's media (`npm run assets`
    npm run check -- specs/<slug>.json
    ```
    If it prints `SPEC ERRORS`, fix each numbered line and run check again. Repeat until `SPEC OK`.
+   Every error names the scene id (e.g. `51-stock`) and the exact fix. Search the file for that id, change it, done.
+   Lost track of the scenes? `npm run scenes -- specs/<slug>.json` prints one line per scene (position, id, type, sentence, media).
 5. **Check the media** (required - `make` refuses to start without it):
    ```
    npm run assets -- specs/<slug>.json
@@ -64,7 +70,10 @@ Nothing is rendered until you have checked every scene's media (`npm run assets`
    (title, tags, length, size, source, licence), how many of your words match, and other options.
    It writes each pick into your spec (`stockId` / `photoUrl`). **Read every scene.** For each `CHECK` line decide:
    swap to an "other clips" id, search yourself (step 3), change the words, or turn it into a design screen.
-   Run assets again until you are happy. A `CHECK` you judged fine can stay.
+   Each run handles up to 12 scenes and takes about a minute; it saves every pick as it goes.
+   It ends with `ASSETS NOT DONE ... run the same command again` -> run it again (fix CHECKs from this batch first if you want).
+   It ends with `ASSETS DONE` -> go to step 6. A `CHECK` you judged fine can stay.
+   To search one scene again: change its words and delete its `stockId`/`photoUrl`, then run assets.
 6. **Make the video:**
    ```
    npm run make -- specs/<slug>.json

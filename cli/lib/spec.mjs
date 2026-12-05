@@ -471,30 +471,42 @@ export function validateSpec(raw, { file = "spec" } = {}) {
   });
 
   // ---- rhythm: Pexels shots must be broken up by CSS design screens
-  let run = 0;
-  let runStart = 0;
+  // A run of 5-6 is only a note; 7+ is an error naming the exact scene to change.
+  const runs = [];
+  let start = -1;
   spec.scenes.forEach((s, i) => {
     if (STOCK_TYPES.includes(s.type)) {
-      if (run === 0) runStart = i;
-      run++;
-      if (run === MAX_STOCK_RUN + 1) {
-        errors.push(
-          `rhythm: scenes #${runStart + 1}-#${i + 1} are ${run} footage shots (stock/photo) in a row - change one of them (e.g. #${i}) to "text" or "metric" so a CSS design screen breaks it up (max ${MAX_STOCK_RUN} in a row)`,
-        );
-      }
-    } else run = 0;
+      if (start < 0) start = i;
+    } else if (start >= 0) {
+      runs.push([start, i - 1]);
+      start = -1;
+    }
   });
+  if (start >= 0) runs.push([start, spec.scenes.length - 1]);
+  for (const [a, b] of runs) {
+    const len = b - a + 1;
+    if (len <= MAX_STOCK_RUN) continue;
+    const mid = spec.scenes[a + Math.floor(len / 2)];
+    const ids = spec.scenes.slice(a, b + 1).map((s) => s.id).join(", ");
+    const msg = `rhythm: ${len} footage scenes in a row (${ids}) - change "${mid.id}" to "type": "text" and give it a "headline" (3-7 words), keep its "say"`;
+    if (len > MAX_STOCK_RUN + 2) errors.push(msg);
+    else fixes.push(`${msg} (optional)`);
+  }
   // ---- length: the voice sets the length, so the scene count must match the target ("seconds" from npm run new)
   const target = Number(raw.seconds);
   const words = spec.scenes.reduce((n, s) => n + (s.say ? s.say.trim().split(/\s+/).length : 0), 0);
   const est = words / 2.6 + spec.scenes.length * 0.4;
   spec.estimatedSeconds = Math.round(est);
-  if (target > 0 && est < target * 0.8) {
+  const unwritten = errors.some((e) => e.includes("template text"));
+  if (target > 0 && est < target * 0.8 && !unwritten) {
     const per = spec.scenes.length ? est / spec.scenes.length : 4.5;
     const add = Math.ceil((target - est) / Math.max(3, per));
     errors.push(`length: about ${Math.round(est)}s of voice but the target is ${target}s - add about ${add} more scenes (keep the rhythm: footage scenes broken up by design screens), or write longer sentences`);
   }
-  if (target > 0 && est > target * 1.35) fixes.push(`length: about ${Math.round(est)}s of voice, target ${target}s - longer than asked (fine if intended)`);
+  if (target > 0 && est > target * 1.25) {
+    const per = spec.scenes.length ? est / spec.scenes.length : 4.5;
+    fixes.push(`length: about ${Math.round(est)}s of voice, target ${target}s - longer than asked. To match it, delete about ${Math.floor((est - target) / Math.max(3, per))} footage scenes (whole scene objects; keep the end scene last)`);
+  }
   if (!(target > 0)) fixes.push(`no "seconds" target in the spec - length not checked (npm run new adds it)`);
 
   const footage = spec.scenes.filter((s) => STOCK_TYPES.includes(s.type)).length;
