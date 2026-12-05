@@ -25,6 +25,8 @@ Without those tools, use the `npm run` commands below.
 
 ## Never do these
 
+- **The user comes first.** If the user says *wait*, *stop*, *hold on*, *no*, or asks something: stop at once. Run no more tools or commands, answer them, and wait until they say go on.
+
 - Never read `my-video/`, `tools/`, `node_modules/`, `archive/`, `outputs/` or any spec except the one `npm run new` just made. You don't need them, and they will confuse you.
 - Never write a spec by hand or copy another one. Always start with `npm run new` (it sets the length and the rhythm).
 - Something seems missing or broken? Run `npm run doctor` and do what it says. Never guess, never reinstall.
@@ -45,10 +47,12 @@ Without those tools, use the `npm run` commands below.
 1. Create the spec. Say where it goes and how long, the way the user said it:
    ```
    npm run new -- "dogs" --for youtube --seconds 3-4m
-   npm run new -- "best GTA 6 secrets" --subject "GTA 6" --for youtube --seconds 3-4m
+   npm run new -- "best GTA 6 secrets" --subject "GTA 6" --for youtube --seconds 3-4m --facts "what your web search found: dates, numbers, names, sources"
    ```
    - `--for`: `youtube` (16:9), or `shorts` / `tiktok` / `reels` / `instagram` (9:16). Not said? Ask, or use 16:9 for YouTube-style videos.
    - `--seconds`: `45`, `90`, `1:30`, `180-240` or `3-4m` (a range uses the middle). Not said? 60 for vertical, 180 for YouTube.
+   - `--facts "..."`: what your web search found (dates, numbers, names, where from). **Required** for news, recent events, people,
+     products and games - `check` blocks those videos without it. Write the sentences from these facts only.
    - `--subject "GTA 6"`: **always when the video is about one named thing** - a game, person, product, brand, film, city, event.
      Viewers must SEE it: half the footage becomes real `photo` scenes of it, photo searches include it automatically,
      and `check` fails if fewer than 30% of the footage scenes show it (it names the scenes to change).

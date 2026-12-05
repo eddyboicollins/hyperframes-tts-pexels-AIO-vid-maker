@@ -526,6 +526,17 @@ export function validateSpec(raw, { file = "spec" } = {}) {
     errors.push(`every scene is footage - add at least one "text" or "metric" CSS design screen to change the rhythm`);
   }
 
+  // ---- news / recent / real-world claims need researched facts (web search), never invented ones
+  const about = `${raw.title || ""} ${slug}`.replace(/-/g, " ");
+  const newsy = /\b(news|leak|leaked|leaks|latest|rumou?rs?|updates?|announced?|released?|launch|launched|today|this week|record|sales|prices?|stock|hearing|lawsuit|ceo|ceos|20[2-3]\d)\b/i.exec(about);
+  const facts = typeof raw.facts === "string" ? raw.facts.trim() : Array.isArray(raw.facts) ? raw.facts.join(" ").trim() : "";
+  if (newsy && (facts.length < 40 || /^(none|n\/?a|not needed|timeless|no)\b/i.test(facts))) {
+    errors.push(
+      `facts: this video is about real, recent things ("${newsy[0]}") but has no researched facts. Use your web search tool first, then save what you found (dates, numbers, names, and where from) as "facts" in the spec (video_update_video {"facts": "..."}), and write the sentences from those facts only`,
+    );
+  }
+  if (facts) spec.facts = facts;
+
   // ---- a video about a specific thing (game, person, product, place) must SHOW it: real photos, not only stand-ins
   if (spec.subject && footage >= 4) {
     const isReal = (s) => s.type === "photo" || Boolean(s.photoUrl);

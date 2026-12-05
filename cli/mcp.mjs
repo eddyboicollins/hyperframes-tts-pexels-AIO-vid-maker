@@ -3,6 +3,7 @@
 // so they never compose shell commands or hand-edit big JSON files.
 // opencode starts it from opencode.json; any MCP client can: `node cli/mcp.mjs`.
 import { spawn } from "node:child_process";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -14,19 +15,53 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SPECS = path.join(ROOT, "specs");
 
 // ------------------------------------------------------------------ helpers
+// Every tool call runs in its own context, so when the user presses stop (MCP "notifications/cancelled")
+// the scripts it started are really killed - with all their children (downloads, browsers).
+const callContext = new AsyncLocalStorage();
+const calls = new Map(); // request id -> { cancelled, children: Set }
+
+function killTree(child) {
+  if (!child || child.exitCode !== null) return;
+  if (process.platform === "win32") spawn("taskkill", ["/pid", String(child.pid), "/T", "/F"], { windowsHide: true, stdio: "ignore" }).on("error", () => {});
+  else {
+    try {
+      process.kill(-child.pid, "SIGTERM"); // whole process group
+    } catch {
+      child.kill("SIGTERM");
+    }
+  }
+}
+function cancelCall(id) {
+  const c = calls.get(id);
+  if (!c) return;
+  c.cancelled = true;
+  for (const ch of c.children) killTree(ch);
+}
+const isCancelled = () => Boolean(callContext.getStore()?.cancelled);
+
 /** Run one of the repo's own scripts and return everything it printed. */
 function runScript(rel, args, { timeoutMs = 15 * 60 * 1000 } = {}) {
+  const ctx = callContext.getStore();
+  if (ctx?.cancelled) return Promise.resolve({ code: 1, out: "(stopped by the user)" });
   return new Promise((resolve) => {
-    const child = spawn(process.execPath, [path.join(ROOT, rel), ...args], { cwd: ROOT, windowsHide: true, env: { ...process.env, FORCE_COLOR: "0" } });
+    const child = spawn(process.execPath, [path.join(ROOT, rel), ...args], {
+      cwd: ROOT,
+      windowsHide: true,
+      detached: process.platform !== "win32", // own process group, so a stop kills its children too
+      env: { ...process.env, FORCE_COLOR: "0" },
+    });
+    ctx?.children.add(child);
     let out = "";
     child.stdout.on("data", (d) => (out += d));
     child.stderr.on("data", (d) => (out += d));
     const timer = setTimeout(() => {
       out += "\n(stopped: took too long)";
-      child.kill();
+      killTree(child);
     }, timeoutMs);
     child.on("close", (code) => {
       clearTimeout(timer);
+      ctx?.children.delete(child);
+      if (ctx?.cancelled) out += "\n(stopped by the user)";
       resolve({ code, out: out.replace(/\x1b\[[0-9;]*m/g, "").trim() });
     });
   });
@@ -114,11 +149,16 @@ const TOOLS = [
           'IMPORTANT when the video is about one specific named thing - a game, person, product, brand, film, city or event (e.g. "GTA 6", "Elon Musk", "iPhone 17", "Eiffel Tower"). Half the footage then becomes real photos of it, and photo searches include it automatically. Leave empty only for general topics (e.g. "why the sea is salty").',
         ),
       },
-      required: ["topic", "platform", "length"],
+        facts: str(
+          'What you found with your web search tool BEFORE calling this: real dates, numbers, names, quotes, and where from. Required for news, recent events, people, products, games. For a timeless topic (e.g. "why the sea is salty") write "timeless topic".',
+        ),
+      },
+      required: ["topic", "platform", "length", "facts"],
     },
-    run: async ({ topic, platform, length, subject }) => {
+    run: async ({ topic, platform, length, subject, facts }) => {
       const args = [topic, "--for", platform, "--seconds", String(length)];
       if (subject && String(subject).trim()) args.push("--subject", String(subject).trim());
+      if (facts && String(facts).trim()) args.push("--facts", String(facts).trim());
       const r = await runScript("cli/new.mjs", args);
       return toToolHints(r.out).replace(/edit (specs\/\S+): replace EVERY value/g, "fill $1 with video_update_scene: replace EVERY value");
     },
@@ -281,7 +321,7 @@ const TOOLS = [
       const file = specFile(spec);
       const reports = [];
       let last = "";
-      for (let round = 1; round <= 12; round++) {
+      for (let round = 1; round <= 12 && !isCancelled(); round++) {
         const r = await runScript("my-video/scripts/pipeline.mjs", [file, "--assets"], { timeoutMs: 5 * 60 * 1000 });
         reports.push(r.out.split("\n").filter((l) => !/^\[\d\/\d\]|^media \d+ \(scene|^media \d+\/\d+ |^\s+skipped |^spec OK$/.test(l)).join("\n"));
         if (!/ASSETS NOT DONE/.test(r.out) || r.code !== 0) break;
@@ -347,7 +387,9 @@ const LABELS = {
   look_at_scene: ["Look at scene", { readOnlyHint: true }],
 };
 
-const INSTRUCTIONS = `Video tools for this repo (also read AGENTS.md). Order: video_new_video -> fill every WRITE value with video_update_scene (one scene per call) -> video_check until SPEC OK -> video_find_media, then fix CHECK lines -> video_make_video -> tell the user and STOP.
+const INSTRUCTIONS = `THE USER COMES FIRST: if the user says wait, stop, hold on, no, or asks a question, stop working at once - call no more tools - answer them and wait for their go.
+Facts first: for news, recent events, numbers, people or products, use your web search tool BEFORE writing, and pass what you found as "facts" to video_new_video. Never invent facts.
+Video tools for this repo (also read AGENTS.md). Order: video_new_video -> fill every WRITE value with video_update_scene (one scene per call) -> video_check until SPEC OK -> video_find_media, then fix CHECK lines -> video_make_video -> tell the user and STOP.
 Generic visuals: Pexels (video_search_videos, set "stockId"). A specific person/game/product/place/event: video_search_photos, set "type":"photo" + "photoUrl". A video ABOUT a named thing (a game, person, product...) must show it: pass "subject" to video_new_video, and use real photos for every scene that names something specific.
 Scene types: ${TYPES.join(", ")}. Blocks: ${BLOCKS.join(", ")}. Never write scripts or read files outside specs/.`;
 
@@ -378,14 +420,21 @@ async function handle(msg) {
   if (method === "tools/call") {
     const tool = TOOLS.find((t) => t.name === params?.name);
     if (!tool) return reply(id, { content: [{ type: "text", text: `unknown tool ${params?.name}` }], isError: true });
+    const ctx = { cancelled: false, children: new Set() };
+    calls.set(id, ctx);
     try {
-      const out = await tool.run(params?.arguments || {});
+      const out = await callContext.run(ctx, () => tool.run(params?.arguments || {}));
+      if (ctx.cancelled) return; // the client stopped this call: no answer expected
       const content = Array.isArray(out) ? out : [{ type: "text", text: String(out || "(no output)") }];
       return reply(id, { content });
     } catch (e) {
+      if (ctx.cancelled) return;
       return reply(id, { content: [{ type: "text", text: `ERROR: ${e.message}` }], isError: true });
+    } finally {
+      calls.delete(id);
     }
   }
+  if (method === "notifications/cancelled") return cancelCall(params?.requestId);
   if (id !== undefined && id !== null) return replyError(id, -32601, `method not found: ${method}`);
   // notifications (initialized, cancelled...) need no answer
 }
@@ -408,4 +457,11 @@ process.stdin.on("data", (chunk) => {
     handle(msg).catch((e) => msg.id != null && replyError(msg.id, -32603, e.message));
   }
 });
-process.stdin.on("end", () => process.exit(0));
+// client gone (opencode closed or restarted): stop everything we started
+const stopAll = () => {
+  for (const id of calls.keys()) cancelCall(id);
+  setTimeout(() => process.exit(0), 300);
+};
+process.stdin.on("end", stopAll);
+process.on("SIGTERM", stopAll);
+process.on("SIGINT", stopAll);

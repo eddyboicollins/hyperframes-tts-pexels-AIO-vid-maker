@@ -12,7 +12,7 @@ const opt = (name, def) => {
   const i = argv.indexOf(name);
   return i >= 0 && argv[i + 1] && !argv[i + 1].startsWith("--") ? argv[i + 1] : def;
 };
-const valueFlags = new Set(["--aspect", "--seconds", "--slug", "--for", "--subject"]);
+const valueFlags = new Set(["--aspect", "--seconds", "--slug", "--for", "--subject", "--facts"]);
 const topic = argv.filter((a, i) => !a.startsWith("--") && !valueFlags.has(argv[i - 1])).join(" ").trim();
 if (!topic) {
   console.log('usage: npm run new -- "your topic" --for youtube --seconds 210   (or --for shorts / tiktok / reels, or --aspect 9:16|16:9)');
@@ -22,6 +22,8 @@ if (!topic) {
 const platform = String(opt("--for", "")).toLowerCase();
 // the named thing the video is about (a game, person, product, place): half the footage becomes real photos of it
 const subject = String(opt("--subject", "")).trim();
+// what the agent found with web search (dates, numbers, names) - required by check for news-type videos
+const facts = String(opt("--facts", "")).trim();
 const VERTICAL = ["shorts", "short", "yt-shorts", "tiktok", "reels", "reel", "instagram", "ig", "story", "stories", "snapchat", "vertical"];
 const HORIZONTAL = ["youtube", "yt", "video", "horizontal", "landscape", "web", "linkedin", "twitter", "x"];
 let aspect = opt("--aspect", "") === "16:9" ? "16:9" : opt("--aspect", "") === "9:16" ? "9:16" : "";
@@ -143,6 +145,7 @@ const spec = {
   aspect,
   seconds,
   ...(subject ? { subject } : {}),
+  ...(facts ? { facts } : {}),
   look,
   design,
   voice: "af_heart",
