@@ -16,6 +16,7 @@ commands and instead of editing the JSON file - same steps, safer:
 | 2. write every scene | `video_update_scene` (one scene per call: `set` the fields), `video_list_scenes` to see them all, `video_add_scene` / `video_remove_scene` |
 | look & design | `video_update_video` (look, accent, design, title) |
 | 3. pick media yourself | `video_search_videos` (then set `stockId`), `video_search_photos` (then set `type: photo` + `photoUrl` = the CODE it prints, e.g. `PW4ZN`; it is checked at once) |
+| real footage from the web | `video_search_web_videos` (YouTube, TikTok, X, Facebook, Instagram -> CODE like `V7K2Q`) -> `video_transcribe` (what is said, with times; `find` jumps to words) -> `video_cut_clip` (from-to, optional crop `area` -> CODE like `C7K2Q`) -> `video_update_scene` with `{"clip": "C7K2Q"}` |
 | 4. check | `video_check` until SPEC OK |
 | 5. media check | `video_find_media` (runs until all scenes are done; then handle CHECK lines) |
 | 6. render | `video_make_video` -> tell the user its line and STOP |
@@ -81,6 +82,16 @@ Without those tools, use the `npm run` commands below.
      It lists photos from Wikimedia, Openverse, Internet Archive and web image search: size, licence, title,
      description and a short CODE (like `PW4ZN`). Pick one that names exactly your subject, is big (1000px+) and not a map/logo.
      Put `"photoUrl": "PW4ZN"` (its code - never copy a URL by hand) in the scene (keep `"photo"`: what it shows).
+   - A real moment on video (news, a person speaking, a launch, an event, a game trailer)? Cut it from the web:
+     ```
+     npm run webvideos -- "starship booster catch" --site youtube     (or tiktok, x, facebook, instagram)
+     npm run transcribe -- V7K2Q --find "catch"                       (what is said, with times)
+     npm run cut -- V7K2Q --from 1:05 --to 1:11 --aspect 9:16 --area center
+     ```
+     Each video and clip gets a CODE - use codes, never copy links. Put `"clip": "C7K2Q"` on a `stock` scene.
+     The clip is silent (your voice plays over it); cut about as long as the sentence (3-8 s, max 60).
+     `--area`: `full` (whole picture), `center`/`left`/`right`/`top`/`bottom` (crop to the video's shape there),
+     or `x,y,w,h` fractions 0-1 (e.g. `0.5,0,0.5,1` = right half). Found a link with web search? Pass the link instead of a code.
    - A product or website? `npm run brand -- https://site.com` gives real screenshots + colours (see "Promoting a product").
    - Nothing fits? Make it a design screen instead (`text`, `metric`, `block`, `html`).
    Not sure? Just write a good `query` / `photo` and let step 5 pick for you - then judge its report.

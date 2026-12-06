@@ -39,6 +39,7 @@ import { lintHtmlScenes } from "../../cli/lib/layout-lint.mjs";
 import { downloadImage, imageSize } from "../../tools/images/images.js";
 import { notify } from "../../cli/lib/notify.mjs";
 import { renderJob, stopRender } from "../../cli/lib/render-job.mjs";
+import { resolveClip } from "../../cli/lib/webvideo.mjs";
 
 const imageDims = async (file) => {
   try {
@@ -96,8 +97,8 @@ const slug = spec.slug;
 console.log(`${spec.title} - ${spec.width}x${spec.height} - ${spec.scenes.length} scenes - voice ${spec.voice}`);
 
 // every footage scene must have a checked pick (npm run assets) before rendering
-const needsMedia = (s) => s.type === "stock" || s.type === "photo" || ((s.type === "html" || s.type === "block") && (s.query || s.photo || s.photoUrl || s.stockId));
-const unpicked = spec.scenes.filter((s) => needsMedia(s) && !s.stockId && !s.photoUrl);
+const needsMedia = (s) => s.type === "stock" || s.type === "photo" || ((s.type === "html" || s.type === "block") && (s.query || s.photo || s.photoUrl || s.stockId || s.clip));
+const unpicked = spec.scenes.filter((s) => needsMedia(s) && !s.stockId && !s.photoUrl && !s.clip);
 if (!WORKER && !ASSETS && !flags.has("--auto") && unpicked.length) {
   console.log(`\n${unpicked.length} scene(s) have no checked media yet: ${unpicked.map((s) => s.id).join(", ")}`);
   fail(`run: npm run assets -- ${path.relative(WORKSPACE, loaded.path).split(path.sep).join("/")}  - read its report, fix bad picks, then make again`);
@@ -445,7 +446,7 @@ for (const s of spec.scenes) {
     if (dims) s.mediaAspect = Number((dims.width / dims.height).toFixed(3));
   }
 }
-const stockScenes = spec.scenes.filter((s) => s.type === "stock" || s.type === "photo" || ((s.type === "html" || s.type === "block") && (s.photo || s.query || s.photoUrl || s.stockId)));
+const stockScenes = spec.scenes.filter((s) => s.type === "stock" || s.type === "photo" || ((s.type === "html" || s.type === "block") && (s.photo || s.query || s.photoUrl || s.stockId || s.clip)));
 // npm run assets: one run at a time per spec (a second one just says so and exits)
 const assetsLock = path.join(outDir, "assets.lock");
 if (ASSETS) {
@@ -468,7 +469,7 @@ if (ASSETS) {
 }
 for (const [i, scene] of stockScenes.entries()) {
   if (ASSETS) {
-    if (scene.stockId || scene.photoUrl) continue; // picked in an earlier run (delete the pick to search again)
+    if (scene.stockId || scene.photoUrl || scene.clip) continue; // picked in an earlier run (delete the pick to search again)
     if (processed.length >= BATCH_MAX || Date.now() - batchStart > BATCH_MS) {
       deferred.push(scene.id);
       continue;
@@ -479,6 +480,18 @@ for (const [i, scene] of stockScenes.entries()) {
   const label = `media ${i + 1}/${stockScenes.length} ${scene.id}`;
   const tick = () => progress.set("pexels", (i + 1) / stockScenes.length, `pexels/photos ${i + 1}/${stockScenes.length}`);
   try {
+    if (scene.clip) {
+      // a clip the agent cut from a web video (npm run cut): already on disk in public/clips
+      const c = resolveClip(scene.clip);
+      if (!c) throw new Error(`clip "${scene.clip}" not found - cut it again (npm run cut)`);
+      scene.src = `clips/${c.file}`;
+      if (c.width && c.height) scene.mediaAspect = Number((c.width / c.height).toFixed(3));
+      if (c.duration) scene.mediaSeconds = c.duration; // shorter than the sentence -> the engine slows it down
+      stockMap[scene.id] = { kind: "web", clipId: c.code, query: c.title, title: c.title, creator: c.uploader || c.site || "", pageUrl: c.url, file: c.file };
+      console.log(`${label} ok web clip ${c.code} (${c.duration}s of "${String(c.title).slice(0, 50)}")`);
+      tick();
+      continue;
+    }
     if (scene.photoUrl || scene.type === "photo" || scene.photo) {
       applyPhoto(scene, await usePhoto(scene, scene.photo || scene.query), label);
       tick();
@@ -696,7 +709,7 @@ progress.set("build", 0.5, "building");
 const TAIL = 0.18; // breathing room after each line
 let totalFrames = 0;
 const KEEP = [
-  "id", "type", "durationInFrames", "vo", "captionId", "captionText", "captionPos", "src", "startFrom",
+  "id", "type", "durationInFrames", "vo", "captionId", "captionText", "captionPos", "src", "startFrom", "mediaSeconds",
   "kicker", "headline", "sub", "align", "panelTitle", "rows", "badge", "left", "right", "value", "label", "cta",
   "bg", "fg", "muted", "accent", "top", "style", "motion", "credit", "mediaAspect",
   "html", "css", "timeline", "block", "url", "clicks", "items", "plans", "text", "results", "bars", "unit", "quote", "author", "role", "words",

@@ -66,6 +66,9 @@ Output: `outputs/<slug>/video/<slug>-<w>x<h>.mp4`. Try it right away with `npm r
 | `npm run check -- specs/x.json` | lists every spec problem, one line each, with the fix |
 | `npm run make -- specs/x.json` | checks, then renders in the background (Pexels → voice → captions → render → verify) and pops a desktop notification when done. `--foreground` waits instead |
 | `npm run status` | % done + time left of the video being made, or its link when done |
+| `npm run webvideos -- "words" [--site youtube\|tiktok\|x\|facebook\|instagram]` | real web videos with a CODE each (or a CODE/link: its details) |
+| `npm run transcribe -- V7K2Q [--find "words"]` | what is said, with times (captions; optional local Whisper if `@huggingface/transformers` is installed) |
+| `npm run cut -- V7K2Q --from 1:05 --to 1:11 [--aspect 9:16] [--area center\|x,y,w,h]` | a silent clip (max 60 s) -> use as `"clip": "C7K2Q"` in a stock scene. Downloads via [yt-dlp](https://github.com/yt-dlp/yt-dlp), fetched into `tools/bin` on first use. Respect the source's rights. |
 | `npm run stop` | stops the background render; `make ... --restart` stops it and renders again with the current spec |
 | `npm run watch` | live progress window for people (bar, step, time left); `make` opens it by itself on Windows (`--no-window` to skip) |
 | `npm run verify -- <slug>` | plain-text checks: resolution, duration, audio, loudness, captions, clips |

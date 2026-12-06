@@ -98,12 +98,20 @@ const PhotoLayer: React.FC<{ scene: SceneSpec; index: number }> = ({ scene, inde
   );
 };
 
+/** A clip shorter than its scene plays slower (down to half speed) so it never runs out. */
+const fillRate = (scene: SceneSpec, fps: number) => {
+  if (!scene.mediaSeconds) return 1;
+  const need = scene.durationInFrames / fps;
+  return need > scene.mediaSeconds ? Math.max(0.5, scene.mediaSeconds / need) : 1;
+};
+
 /**
  * 9:16 frame + landscape clip: the clip plays centred at full width, and the same
  * clip fills the rest of the frame blurred and dimmed behind it. (16:9 frames and
  * portrait clips are not affected: they fill the frame as before.)
  */
 const LetterboxVideo: React.FC<{ scene: SceneSpec; push: number }> = ({ scene, push }) => {
+  const { fps } = useVideoConfig();
   const src = staticFile(scene.src as string);
   const startFrom = scene.startFrom ?? 0;
   return (
@@ -111,6 +119,7 @@ const LetterboxVideo: React.FC<{ scene: SceneSpec; push: number }> = ({ scene, p
       <OffthreadVideo
         muted
         startFrom={startFrom}
+        playbackRate={fillRate(scene, fps)}
         src={src}
         style={{
           width: "100%",
@@ -124,6 +133,7 @@ const LetterboxVideo: React.FC<{ scene: SceneSpec; push: number }> = ({ scene, p
         <OffthreadVideo
           muted
           startFrom={startFrom}
+          playbackRate={fillRate(scene, fps)}
           src={src}
           style={{
             width: "100%",
@@ -153,7 +163,7 @@ const GRADES: Record<string, string | undefined> = {
 
 const Backdrop: React.FC<{ scene: SceneSpec; index?: number; grade?: string }> = ({ scene, index = 0, grade }) => {
   const frame = useCurrentFrame();
-  const { width, height } = useVideoConfig();
+  const { width, height, fps } = useVideoConfig();
   if (!scene.src) return null;
   const push = interpolate(frame, [0, Math.max(1, scene.durationInFrames)], [1.02, 1.08], clamp);
   const still = scene.type === "photo" || !/\.(mp4|mov|webm|m4v)$/i.test(scene.src);
@@ -171,6 +181,7 @@ const Backdrop: React.FC<{ scene: SceneSpec; index?: number; grade?: string }> =
           <OffthreadVideo
             muted
             startFrom={scene.startFrom ?? 0}
+            playbackRate={fillRate(scene, fps)}
             src={staticFile(scene.src)}
             style={{ width: "100%", height: "100%", objectFit: "cover", scale: push }}
           />

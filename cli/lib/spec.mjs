@@ -8,6 +8,7 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { ENGINE, SPECS, WORKSPACE } from "./paths.mjs";
 import { resolvePhoto } from "./picks.mjs";
+import { resolveClip } from "./webvideo.mjs";
 
 export const STOCK_TYPES = ["stock", "photo"]; // footage: Pexels video or a real photo
 export const CSS_TYPES = ["text", "metric", "panel", "split", "end", "html", "block"];
@@ -330,7 +331,7 @@ export function validateSpec(raw, { file = "spec" } = {}) {
     const where = `scene #${n} (${id}, ${type})`;
 
     // text fields: numbers -> strings, objects dropped
-    for (const k of ["say", "caption", "query", "kicker", "headline", "sub", "panelTitle", "badge", "value", "label", "cta", "align", "captionPos", "style", "motion", "photo", "html", "css", "timeline", "file", "block", "url", "text", "unit", "quote", "author", "role", "image", "photoUrl"]) {
+    for (const k of ["say", "caption", "query", "kicker", "headline", "sub", "panelTitle", "badge", "value", "label", "cta", "align", "captionPos", "style", "motion", "photo", "html", "css", "timeline", "file", "block", "url", "text", "unit", "quote", "author", "role", "image", "photoUrl", "clip"]) {
       if (s[k] === undefined || s[k] === null) continue;
       if (typeof s[k] === "number") s[k] = String(s[k]);
       if (typeof s[k] !== "string") {
@@ -363,6 +364,16 @@ export function validateSpec(raw, { file = "spec" } = {}) {
       else s.photoUrl = resolved;
     }
 
+    if (s.clip) {
+      // a clip cut from a web video (npm run cut / video_cut_clip): "C7K2Q"
+      const c = resolveClip(s.clip);
+      if (!c) errors.push(`${where}: clip "${s.clip}" is unknown - cut it first (npm run cut -- <video code> --from .. --to ..) and use the CLIP code it prints`);
+      else {
+        s.clip = c.code;
+        if (type === "photo") errors.push(`${where}: "clip" works on "stock" scenes (or html/block as the video behind them) - change "type" to "stock"`);
+      }
+    }
+
     // narration: every scene speaks, one sentence
     if (!s.say) errors.push(`${where}: missing "say" (the one spoken sentence for this scene)`);
     else {
@@ -380,7 +391,7 @@ export function validateSpec(raw, { file = "spec" } = {}) {
       }
       if (!s.photo && !s.photoUrl) errors.push(`${where}: missing "photo" (what the real photo shows, e.g. "Omaha beach landing 1944")`);
     } else if (type === "stock") {
-      if (!s.query && !s.stockId && !s.photoUrl) errors.push(`${where}: missing "query" (2-4 words describing the Pexels video, e.g. "dog running beach")`);
+      if (!s.query && !s.stockId && !s.photoUrl && !s.clip) errors.push(`${where}: missing "query" (2-4 words describing the Pexels video, e.g. "dog running beach")`);
     } else if (type === "html" || type === "block") {
       // optional media: "query" (Pexels video), "photo" (real photo) or "image" (a file in my-video/public)
       if (s.image) {
@@ -388,7 +399,8 @@ export function validateSpec(raw, { file = "spec" } = {}) {
         if (!existsSync(path.join(ENGINE, "public", rel))) errors.push(`${where}: image "${s.image}" not found in my-video/public (brand files look like "brand/<name>/desktop.png")`);
         else s.image = rel;
       }
-    } else if (s.query || s.stockId || s.photo || s.photoUrl) {
+    } else if (s.query || s.stockId || s.photo || s.photoUrl || s.clip) {
+      delete s.clip;
       delete s.photo;
       delete s.photoUrl;
       fixes.push(`${where}: removed "query" - ${type} is a CSS design screen (no video behind it)`);
@@ -416,7 +428,7 @@ export function validateSpec(raw, { file = "spec" } = {}) {
       else {
         for (const need of BLOCK_NEEDS[s.block]) {
           if (need === "media") {
-            if (!s.image && !s.photo && !s.query && !s.stockId && !s.photoUrl) errors.push(`${where}: block "${s.block}" needs "image" (brand screenshot), "photo" or "query" (Pexels video) to show inside it`);
+            if (!s.image && !s.photo && !s.query && !s.stockId && !s.photoUrl && !s.clip) errors.push(`${where}: block "${s.block}" needs "image" (brand screenshot), "photo" or "query" (Pexels video) to show inside it`);
           } else if (need.includes("|")) {
             if (!need.split("|").some((k) => (Array.isArray(s[k]) ? s[k].length : s[k]))) errors.push(`${where}: block "${s.block}" needs "${need.split("|").join('" or "')}"`);
           } else if (Array.isArray(s[need]) ? !s[need].length : !s[need]) {
@@ -539,18 +551,18 @@ export function validateSpec(raw, { file = "spec" } = {}) {
 
   // ---- a video about a specific thing (game, person, product, place) must SHOW it: real photos, not only stand-ins
   if (spec.subject && footage >= 4) {
-    const isReal = (s) => s.type === "photo" || Boolean(s.photoUrl);
+    const isReal = (s) => s.type === "photo" || Boolean(s.photoUrl) || Boolean(s.clip); // a web clip shows the real thing too
     const real = spec.scenes.filter((s) => STOCK_TYPES.includes(s.type) && isReal(s)).length;
     const want = Math.ceil(footage * 0.3);
     if (real < want) {
-      const stand = spec.scenes.filter((s) => s.type === "stock" && !s.photoUrl);
+      const stand = spec.scenes.filter((s) => s.type === "stock" && !s.photoUrl && !s.clip);
       const need = want - real;
       // spread the suggestions over the whole video
       const pick = Array.from({ length: Math.min(need, stand.length) }, (_, k) => stand[Math.floor(((k + 0.5) * stand.length) / need)]).filter(Boolean);
       errors.push(
         `subject: this video is about "${spec.subject}" but only ${real} of ${footage} footage scenes show it (need at least ${want}). ` +
           `Change these to real photos: ${pick.map((s) => s.id).join(", ")} - for each: "type": "photo", "photo": "${spec.subject} <what the sentence talks about>" ` +
-          `(find exact images with npm run images -- "${spec.subject} ..." and set "photoUrl")`,
+          `(find exact images with npm run images -- "${spec.subject} ..." and set "photoUrl"), or real footage of it: npm run webvideos -- "${spec.subject} ..." then npm run cut, and set "clip"`,
       );
     }
   }

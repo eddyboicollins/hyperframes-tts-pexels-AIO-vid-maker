@@ -40,6 +40,8 @@ export type SceneSpec = {
   // stock (Pexels video) / photo (still image)
   credit?: string;
   mediaAspect?: number;
+  /** length of the clip in seconds (web clips): if the scene is longer, the clip plays slower to fill it */
+  mediaSeconds?: number;
   src?: string;
   startFrom?: number;
   overlay?: number;

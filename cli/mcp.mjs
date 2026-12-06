@@ -9,6 +9,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { DESIGN, LOOKS, BLOCKS, TYPES, resolveSpecPath, validateSpec } from "./lib/spec.mjs";
 import { resolvePhoto } from "./lib/picks.mjs";
+import { resolveClip } from "./lib/webvideo.mjs";
 import { downloadImage } from "../tools/images/images.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -78,7 +79,12 @@ const toToolHints = (text) =>
     .replace(/npm run scenes -- (\S+)/g, "video_list_scenes (spec: $1)")
     .replace(/npm run pexels -- /g, "video_search_videos ")
     .replace(/npm run images -- /g, "video_search_photos ")
-    .replace(/npm run status/g, "video_status");
+    .replace(/npm run status/g, "video_status")
+    .replace(/npm run webvideos -- /g, "video_search_web_videos ")
+    .replace(/npm run transcribe -- (\S+)/g, "video_transcribe (video: $1)")
+    .replace(/npm run cut -- (\S+) --from (\S+) --to (\S+)(?: --aspect \S+)?/g, "video_cut_clip (video: $1, from: $2, to: $3)")
+    .replace(/npm run cut\b/g, "video_cut_clip")
+    .replace(/"clip" on a stock scene/g, '"clip" with video_update_scene on a stock scene');
 
 function specFile(spec) {
   const p = resolveSpecPath(String(spec || "")) || resolveSpecPath(path.join("specs", `${String(spec || "").replace(/\.json$/, "")}.json`));
@@ -184,7 +190,7 @@ const TOOLS = [
   {
     name: "update_scene",
     description:
-      'Change fields of ONE scene. "set" merges fields into it, e.g. {"say": "One spoken sentence.", "query": "dog running beach"} or {"type": "photo", "photo": "Eiffel Tower 1889"} or {"stockId": 855986}. "unset" removes fields, e.g. ["stockId"]. Returns the scene and any problems with it.',
+      'Change fields of ONE scene. "set" merges fields into it, e.g. {"say": "One spoken sentence.", "query": "dog running beach"} or {"type": "photo", "photo": "Eiffel Tower 1889"} or {"stockId": 855986} or {"clip": "C7K2Q"} (a web clip from video_cut_clip). "unset" removes fields, e.g. ["stockId"]. Returns the scene and any problems with it.',
     inputSchema: {
       type: "object",
       properties: {
@@ -223,6 +229,20 @@ const TOOLS = [
           } catch (e) {
             photoNote = bad(`does not download as an image (${e.message})`);
           }
+        }
+      }
+      // a web clip must exist (cut with video_cut_clip); it replaces any Pexels/photo pick
+      if (set && set.clip) {
+        const c = resolveClip(set.clip);
+        if (!c) {
+          delete raw.scenes[i].clip;
+          photoNote = `CLIP NOT SAVED: "${set.clip}" is not a clip code. Cut one with video_cut_clip and use the CODE it prints (like "C7K2Q").`;
+        } else {
+          raw.scenes[i].clip = c.code;
+          if (raw.scenes[i].type === "photo") raw.scenes[i].type = "stock";
+          delete raw.scenes[i].stockId;
+          delete raw.scenes[i].photoUrl;
+          photoNote = `clip set: ${c.duration}s of "${String(c.title).slice(0, 60)}".`;
         }
       }
       writeRaw(file, raw);
@@ -314,6 +334,66 @@ const TOOLS = [
     },
   },
   {
+    name: "search_web_videos",
+    description:
+      "Real footage from the web: searches YouTube and returns each video with a short CODE (like V7K2Q), length, channel, views. TikTok / X / Facebook / Instagram have no open search: find the post with your web search tool, then pass its https link here as \"words\" - it gets a CODE too. A CODE or link returns that video's details (captions, size). Use for news, a person speaking, a real moment, a game trailer. Then video_transcribe to find the moment, and video_cut_clip to cut it.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        words: str('what to find, e.g. "starship flight 5 booster catch" - or a video CODE / https link for its details'),
+        site: str("where to search (default youtube)", { enum: ["youtube", "tiktok", "x", "facebook", "instagram"] }),
+      },
+      required: ["words"],
+    },
+    run: async ({ words, site }) => toToolHints((await runScript("cli/webvideos.mjs", site ? [words, "--site", site] : [words], { timeoutMs: 120000 })).out),
+  },
+  {
+    name: "transcribe",
+    description:
+      'What is said in a web video, with times: "[1:05-1:12] text". Use it to find the exact moment (a quote, an announcement) before cutting. "find" shows only the lines with those words (and the lines around them).',
+    inputSchema: {
+      type: "object",
+      properties: {
+        video: str("the video CODE from video_search_web_videos (like V7K2Q), or an https link"),
+        find: str('optional: words to jump to, e.g. "booster catch"'),
+        from: str('optional: start reading here, e.g. "2:00"'),
+        lang: str('optional: caption language, default "en"'),
+      },
+      required: ["video"],
+    },
+    run: async ({ video, find, from, lang }) => {
+      const args = [video];
+      if (find) args.push("--find", find);
+      if (from) args.push("--from", String(from));
+      if (lang) args.push("--lang", lang);
+      return toToolHints((await runScript("cli/transcribe.mjs", args, { timeoutMs: 10 * 60 * 1000 })).out);
+    },
+  },
+  {
+    name: "cut_clip",
+    description:
+      'Cuts a moment (max 60 s) out of a web video into a silent clip with a CODE (like C7K2Q), shaped for this video. Then video_update_scene on a stock scene with {"clip": "<CODE>"} - the narration plays over it. "area" picks the part of the picture: full (default), center/left/right/top/bottom (crop to the video\'s shape there), or "x,y,w,h" fractions 0-1 (e.g. "0.5,0,0.5,1" = right half).',
+    inputSchema: {
+      type: "object",
+      properties: {
+        spec: specArg,
+        video: str("the video CODE (like V7K2Q) or an https link"),
+        from: str('start, e.g. "1:05"'),
+        to: str('end, e.g. "1:12" - about as long as the scene\'s sentence (3-8 s)'),
+        area: str('optional: full, center, left, right, top, bottom, or "x,y,w,h" fractions'),
+      },
+      required: ["spec", "video", "from", "to"],
+    },
+    run: async ({ spec, video, from, to, area }) => {
+      const raw = readRaw(specFile(spec));
+      // same canvas rule as the spec checker: "aspect", else width/height, else 9:16
+      const shape = raw.aspect === "16:9" || raw.aspect === "9:16" ? raw.aspect : Number(raw.width) > Number(raw.height) ? "16:9" : "9:16";
+      const args = [video, "--from", String(from), "--to", String(to), "--aspect", shape];
+      if (area) args.push("--area", area);
+      return toToolHints((await runScript("cli/cut.mjs", args, { timeoutMs: 5 * 60 * 1000 })).out);
+    },
+  },
+  {
     name: "find_media",
     description:
       "Step 3 (required before video_make_video). Finds and downloads media for EVERY footage scene, saves each pick into the spec, and reports per scene what it got (title, tags, length, source, licence, word matches, other options). Runs until all scenes are done - just wait for it. Then handle each CHECK line (video_update_scene with another stockId / photoUrl, or new words and unset the pick) and call it again if you changed picks.",
@@ -396,6 +476,9 @@ const LABELS = {
   find_media: ["Find and check media", { readOnlyHint: false, openWorldHint: true }],
   make_video: ["Render video", { readOnlyHint: false }],
   status: ["Render status", { readOnlyHint: true }],
+  search_web_videos: ["Search web videos", { readOnlyHint: true, openWorldHint: true }],
+  transcribe: ["Transcribe video", { readOnlyHint: true, openWorldHint: true }],
+  cut_clip: ["Cut clip", { readOnlyHint: false, openWorldHint: true }],
   stop_render: ["Stop render", { readOnlyHint: false, destructiveHint: true }],
   brand_kit: ["Grab brand kit", { readOnlyHint: false, openWorldHint: true }],
   look_at_scene: ["Look at scene", { readOnlyHint: true }],
@@ -404,7 +487,7 @@ const LABELS = {
 const INSTRUCTIONS = `THE USER COMES FIRST: if the user says wait, stop, hold on, no, or asks a question, stop working at once - call no more tools - answer them and wait for their go.
 Facts first: for news, recent events, numbers, people or products, use your web search tool BEFORE writing, and pass what you found as "facts" to video_new_video. Never invent facts.
 Video tools for this repo (also read AGENTS.md). Order: video_new_video -> fill every WRITE value with video_update_scene (one scene per call) -> video_check until SPEC OK -> video_find_media, then fix CHECK lines -> video_make_video -> tell the user and STOP.
-Generic visuals: Pexels (video_search_videos, set "stockId"). A specific person/game/product/place/event: video_search_photos, set "type":"photo" + "photoUrl". A video ABOUT a named thing (a game, person, product...) must show it: pass "subject" to video_new_video, and use real photos for every scene that names something specific.
+Generic visuals: Pexels (video_search_videos, set "stockId"). Real footage of a real moment (news, a person speaking, a launch, a trailer): video_search_web_videos -> video_transcribe (find the moment) -> video_cut_clip -> set "clip". A specific person/game/product/place/event: video_search_photos, set "type":"photo" + "photoUrl". A video ABOUT a named thing (a game, person, product...) must show it: pass "subject" to video_new_video, and use real photos for every scene that names something specific.
 Files or folders the user points you to (brand docs, a design .md, uploads, anywhere on the computer): read them with your read tool, read-only, and follow them exactly (facts, colours, fonts, CSS). Never edit or run anything outside this repo.
 Scene types: ${TYPES.join(", ")}. Blocks: ${BLOCKS.join(", ")}. Never write scripts, and never read this repo's my-video/, tools/, outputs/, archive/ folders.`;
 

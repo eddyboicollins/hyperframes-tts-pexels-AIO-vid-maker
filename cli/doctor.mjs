@@ -54,6 +54,13 @@ add(Boolean(browser), "tts browser", browser || "missing - run: npm install (dow
   add(Boolean(tools.count), "agent tools (mcp)", tools.count ? `${tools.count} video_ tools ready` : `broken: ${tools.error} - this is a repo bug: update the repo (git pull), or report it`);
 }
 
+// web videos (search / transcribe / cut): yt-dlp is fetched on first use, so missing is fine
+{
+  const { YTDLP } = await import("./lib/webvideo.mjs");
+  const { existsSync } = await import("node:fs");
+  add(true, "web videos", existsSync(YTDLP) ? "yt-dlp ready" : "yt-dlp downloads itself on first use (npm run webvideos)");
+}
+
 async function reach(name, url) {
   try {
     const r = await fetch(url, { method: "GET", signal: AbortSignal.timeout(10000), headers: { "user-agent": "Mozilla/5.0" } });
