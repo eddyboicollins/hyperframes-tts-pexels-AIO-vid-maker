@@ -69,6 +69,10 @@ const draw = () => {
     out.push(`  ${c.red}${c.bold}Failed${c.reset} while ${(STEPS[p.step] || p.step).toLowerCase()}:`, `  ${p.detail}`, "");
     out.push(`  ${c.dim}Ask your agent to run: npm run status${c.reset}`);
     finished = true;
+  } else if (p.status === "cancelled") {
+    out.push(`  ${bar(p.percent)}  ${c.dim}${p.percent}%${c.reset}`, "");
+    out.push(`  ${c.bold}Stopped.${c.reset} This render was cancelled (a new one may start in its own window).`);
+    finished = true;
   } else {
     const left = Math.max(0, (p.etaSeconds ?? 0) - age);
     out.push(`  ${bar(p.percent)}  ${c.bold}${p.percent}%${c.reset}`, "");

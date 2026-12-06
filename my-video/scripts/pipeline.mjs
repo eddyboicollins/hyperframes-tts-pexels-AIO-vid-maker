@@ -38,6 +38,7 @@ import { fetchPhoto } from "../../cli/lib/photos.mjs";
 import { lintHtmlScenes } from "../../cli/lib/layout-lint.mjs";
 import { downloadImage, imageSize } from "../../tools/images/images.js";
 import { notify } from "../../cli/lib/notify.mjs";
+import { renderJob, stopRender } from "../../cli/lib/render-job.mjs";
 
 const imageDims = async (file) => {
   try {
@@ -132,20 +133,23 @@ const ffmpeg = ffmpegPath();
   // running in their shell they reply and stop. A desktop notification brings the link.
   if (!WORKER && !ASSETS && !flags.has("--foreground") && !flags.has("--no-render")) {
     const progFile = path.join(outDir, "progress.json");
-    try {
-      const p = JSON.parse(await readFile(progFile, "utf8"));
-      if (p.status === "running" && Date.now() - Date.parse(p.updatedAt) < 120000) {
-        console.log(`\nALREADY RENDERING ${slug}: ${p.percent}% done (${p.detail}).`);
-        console.log("AGENT: do nothing now. Do not run any command. A notification with the video appears when it's done.");
-        process.exit(0);
-      }
-    } catch {
-      /* no previous run */
+    const job = renderJob(outDir);
+    if (job.running && flags.has("--restart")) {
+      const r = stopRender(outDir);
+      console.log(`RESTART: ${r.line}.`);
+      if (!r.stopped) process.exit(1);
+      await new Promise((res) => setTimeout(res, 1500)); // let the old job's files close
+    } else if (job.running) {
+      const p = job.progress;
+      console.log(`\nALREADY RENDERING ${slug}: ${p.percent}% done (${p.detail}).`);
+      console.log(`To throw it away and render again with the current spec: npm run make -- ${path.relative(WORKSPACE, loaded.path).split(path.sep).join("/")} --restart`);
+      console.log("Only do that if the user wants it redone. Otherwise do nothing now: a notification with the video appears when it's done.");
+      process.exit(0);
     }
     const minutes = Math.max(1, Math.ceil(Object.values(budget).reduce((a, b) => a + b, 0) / 60));
     const logFile = path.join(outDir, "make.log");
     const fd = openSync(logFile, "w");
-    const passThrough = argv.filter((a) => a !== specArg);
+    const passThrough = argv.filter((a) => a !== specArg && a !== "--restart");
     const child = spawn(process.execPath, [fileURLToPath(import.meta.url), loaded.path, "--worker", ...passThrough], {
       cwd: WORKSPACE,
       detached: true,
@@ -153,6 +157,7 @@ const ffmpeg = ffmpegPath();
       windowsHide: true,
     });
     child.unref();
+    writeFileSync(path.join(outDir, "worker.pid"), String(child.pid));
     // fresh progress file so the window never shows the previous run's result
     await writeFile(progFile, JSON.stringify({ slug, status: "running", percent: 0, etaSeconds: minutes * 60, step: "pexels", detail: "starting", startedAt: new Date().toISOString(), updatedAt: new Date().toISOString() }, null, 2));
     // a live progress window for the person (bar, current step, time left) - the agent never reads it

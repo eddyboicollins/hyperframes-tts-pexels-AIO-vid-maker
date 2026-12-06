@@ -19,6 +19,7 @@ commands and instead of editing the JSON file - same steps, safer:
 | 4. check | `video_check` until SPEC OK |
 | 5. media check | `video_find_media` (runs until all scenes are done; then handle CHECK lines) |
 | 6. render | `video_make_video` -> tell the user its line and STOP |
+| user wants it redone while rendering | make the changes, then `video_make_video` with `restart: true` (stops the old render, starts the new one) · just stop it: `video_stop_render` |
 | when asked | `video_status` (progress or VIDEO LINK) · `video_brand_kit` (product videos) · `video_look_at_scene` (only if you can see images) |
 
 Without those tools, use the `npm run` commands below.
@@ -109,6 +110,9 @@ Without those tools, use the `npm run` commands below.
    Do NOT run anything else: no status checks, no reading files in `outputs/`, no sleeping, no waiting loops.
    The user sees a "Video render" window with the current step and time left, and gets a desktop
    notification when the video is ready (clicking it opens the video). That window is for the user, not you.
+   **The user wants changes while it renders ("cancel and redo")?** Make the changes, then
+   `npm run make -- specs/<slug>.json --restart`: it stops the running render and starts a new one.
+   Only stop it (no new render): `npm run stop`.
 7. Only if you can see images, and only after the user says the video is done: `npm run preview -- <slug>`.
 8. When the user asks for the video: run `npm run status` once and paste its `VIDEO LINK:` line exactly as printed.
 

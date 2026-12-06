@@ -71,7 +71,9 @@ function runScript(rel, args, { timeoutMs = 15 * 60 * 1000 } = {}) {
 const toToolHints = (text) =>
   text
     .replace(/npm run assets -- (\S+)/g, "video_find_media (spec: $1)")
+    .replace(/npm run make -- (\S+) --restart/g, "video_make_video (spec: $1, restart: true)")
     .replace(/npm run make -- (\S+)/g, "video_make_video (spec: $1)")
+    .replace(/npm run stop/g, "video_stop_render")
     .replace(/npm run check -- (\S+)/g, "video_check (spec: $1)")
     .replace(/npm run scenes -- (\S+)/g, "video_list_scenes (spec: $1)")
     .replace(/npm run pexels -- /g, "video_search_videos ")
@@ -333,9 +335,20 @@ const TOOLS = [
   },
   {
     name: "make_video",
-    description: "Step 4. Starts the render in the background and returns at once. Then tell the user the line it gives you and STOP: no status checks, no waiting. The user gets a progress window and a notification.",
-    inputSchema: { type: "object", properties: { spec: specArg }, required: ["spec"] },
-    run: async ({ spec }) => toToolHints((await runScript("my-video/scripts/pipeline.mjs", [specFile(spec)], { timeoutMs: 5 * 60 * 1000 })).out.split("\n").slice(-14).join("\n")),
+    description: "Step 4. Starts the render in the background and returns at once. Then tell the user the line it gives you and STOP: no status checks, no waiting. The user gets a progress window and a notification. The user wants changes while it is still rendering (\"cancel and redo\")? Make the changes, then call this with restart: true - it stops the old render and starts a new one.",
+    inputSchema: {
+      type: "object",
+      properties: { spec: specArg, restart: { type: "boolean", description: "true = stop the render already running for this video and start again with the current spec. Only when the user wants it redone." } },
+      required: ["spec"],
+    },
+    run: async ({ spec, restart }) =>
+      toToolHints((await runScript("my-video/scripts/pipeline.mjs", restart ? [specFile(spec), "--restart"] : [specFile(spec)], { timeoutMs: 5 * 60 * 1000 })).out.split("\n").slice(-14).join("\n")),
+  },
+  {
+    name: "stop_render",
+    description: "Stops the background render when the user asks to stop or cancel it (no new render). To stop AND render again, use video_make_video with restart: true instead.",
+    inputSchema: { type: "object", properties: { spec: { ...specArg, description: "the video to stop (optional: without it, every running render stops)" } } },
+    run: async ({ spec }) => toToolHints((await runScript("cli/stop.mjs", spec ? [path.basename(specFile(spec), ".json")] : [], { timeoutMs: 60000 })).out),
   },
   {
     name: "status",
@@ -382,6 +395,7 @@ const LABELS = {
   find_media: ["Find and check media", { readOnlyHint: false, openWorldHint: true }],
   make_video: ["Render video", { readOnlyHint: false }],
   status: ["Render status", { readOnlyHint: true }],
+  stop_render: ["Stop render", { readOnlyHint: false, destructiveHint: true }],
   brand_kit: ["Grab brand kit", { readOnlyHint: false, openWorldHint: true }],
   look_at_scene: ["Look at scene", { readOnlyHint: true }],
 };

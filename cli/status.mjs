@@ -45,6 +45,8 @@ if (p.status === "done") {
 } else if (p.status === "failed") {
   console.log(`STATUS ${p.slug}: FAILED at ${p.step} - ${p.detail}`);
   console.log("fix what the make output says, then run the same make command again");
+} else if (p.status === "cancelled") {
+  console.log(`STATUS ${p.slug}: STOPPED at ${p.percent}% (cancelled). Render again with: npm run make -- specs/${p.slug}.json`);
 } else if (ageSec > 300) {
   console.log(`STATUS ${p.slug}: stuck at ${p.percent}% (${p.detail}) - no progress for ${Math.round(ageSec / 60)} min.`);
   console.log("the make command probably stopped; run it again (finished work is reused)");

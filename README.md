@@ -66,6 +66,7 @@ Output: `outputs/<slug>/video/<slug>-<w>x<h>.mp4`. Try it right away with `npm r
 | `npm run check -- specs/x.json` | lists every spec problem, one line each, with the fix |
 | `npm run make -- specs/x.json` | checks, then renders in the background (Pexels → voice → captions → render → verify) and pops a desktop notification when done. `--foreground` waits instead |
 | `npm run status` | % done + time left of the video being made, or its link when done |
+| `npm run stop` | stops the background render; `make ... --restart` stops it and renders again with the current spec |
 | `npm run watch` | live progress window for people (bar, step, time left); `make` opens it by itself on Windows (`--no-window` to skip) |
 | `npm run verify -- <slug>` | plain-text checks: resolution, duration, audio, loudness, captions, clips |
 | `npm run preview -- <slug>` | one still per scene + contact sheet (for models that can see) |

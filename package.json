@@ -22,6 +22,7 @@
     "brand": "node cli/brand.mjs",
     "make": "node my-video/scripts/pipeline.mjs",
     "status": "node cli/status.mjs",
+    "stop": "node cli/stop.mjs",
     "watch": "node cli/watch.mjs",
     "verify": "node cli/verify.mjs",
     "preview": "node cli/preview.mjs",
