@@ -353,8 +353,9 @@ const TOOLS = [
   {
     name: "status",
     description: "ONLY when the user asks how far the video is, or for the link: progress %, time left, or the VIDEO LINK when done. Never call it on your own.",
-    inputSchema: { type: "object", properties: {} },
-    run: async () => toToolHints((await runScript("cli/status.mjs", [], { timeoutMs: 120000 })).out),
+    // never an empty "properties": opencode drops it and LM Studio then rejects every request
+    inputSchema: { type: "object", properties: { spec: { ...specArg, description: "the video (optional: without it, the most recent one)" } } },
+    run: async ({ spec } = {}) => toToolHints((await runScript("cli/status.mjs", spec ? [path.basename(specFile(spec), ".json")] : [], { timeoutMs: 120000 })).out),
   },
   {
     name: "brand_kit",
