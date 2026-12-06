@@ -404,7 +404,8 @@ const INSTRUCTIONS = `THE USER COMES FIRST: if the user says wait, stop, hold on
 Facts first: for news, recent events, numbers, people or products, use your web search tool BEFORE writing, and pass what you found as "facts" to video_new_video. Never invent facts.
 Video tools for this repo (also read AGENTS.md). Order: video_new_video -> fill every WRITE value with video_update_scene (one scene per call) -> video_check until SPEC OK -> video_find_media, then fix CHECK lines -> video_make_video -> tell the user and STOP.
 Generic visuals: Pexels (video_search_videos, set "stockId"). A specific person/game/product/place/event: video_search_photos, set "type":"photo" + "photoUrl". A video ABOUT a named thing (a game, person, product...) must show it: pass "subject" to video_new_video, and use real photos for every scene that names something specific.
-Scene types: ${TYPES.join(", ")}. Blocks: ${BLOCKS.join(", ")}. Never write scripts or read files outside specs/.`;
+Files or folders the user points you to (brand docs, a design .md, uploads, anywhere on the computer): read them with your read tool, read-only, and follow them exactly (facts, colours, fonts, CSS). Never edit or run anything outside this repo.
+Scene types: ${TYPES.join(", ")}. Blocks: ${BLOCKS.join(", ")}. Never write scripts, and never read this repo's my-video/, tools/, outputs/, archive/ folders.`;
 
 // ------------------------------------------------------------------ JSON-RPC over stdio
 const send = (msg) => process.stdout.write(JSON.stringify(msg) + "\n");

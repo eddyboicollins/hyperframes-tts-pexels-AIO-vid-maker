@@ -29,6 +29,9 @@ Without those tools, use the `npm run` commands below.
 - **The user comes first.** If the user says *wait*, *stop*, *hold on*, *no*, or asks something: stop at once. Run no more tools or commands, answer them, and wait until they say go on.
 
 - Never read `my-video/`, `tools/`, `node_modules/`, `archive/`, `outputs/` or any spec except the one `npm run new` just made. You don't need them, and they will confuse you.
+- **Files the user gives you** (a path like `C:\...\brand docs`, an uploaded file, a design `.md`): read them - only those, read-only.
+  Use them as the source: their facts for `say`/`--facts`, their colours/fonts/CSS for `look`/`accent`/`design`/`html` scenes.
+  Never edit, run or copy files outside this repo, and never browse folders the user didn't point you to.
 - Never write a spec by hand or copy another one. Always start with `npm run new` (it sets the length and the rhythm).
 - Something seems missing or broken? Run `npm run doctor` and do what it says. Never guess, never reinstall.
 - Never install anything (no winget, choco, pip, Python, ffmpeg, global npm packages). The only setup is `npm install`.
