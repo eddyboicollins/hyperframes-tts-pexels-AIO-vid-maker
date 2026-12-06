@@ -26,6 +26,34 @@ add(Boolean(ffprobePath()), "ffprobe (npm)", ffprobePath() || "missing - run: np
 const browser = findBrowser();
 add(Boolean(browser), "tts browser", browser || "missing - run: npm install (downloads one)");
 
+// the agent tools (opencode MCP server): must start and list its tools
+{
+  const { spawn } = await import("node:child_process");
+  const { fileURLToPath } = await import("node:url");
+  const server = path.join(path.dirname(fileURLToPath(import.meta.url)), "mcp.mjs");
+  const tools = await new Promise((resolve) => {
+    const p = spawn(process.execPath, [server], { windowsHide: true });
+    let out = "";
+    let err = "";
+    p.stdout.on("data", (d) => (out += d));
+    p.stderr.on("data", (d) => (err += d));
+    const done = (v) => {
+      clearTimeout(t);
+      p.kill();
+      resolve(v);
+    };
+    const t = setTimeout(() => done({ error: err.trim().split("\n").slice(0, 3).join(" ") || "no answer in 10s" }), 10000);
+    p.stdout.on("data", () => {
+      const line = out.split("\n").find((l) => l.includes('"id":2'));
+      if (line) done({ count: JSON.parse(line).result?.tools?.length || 0 });
+    });
+    p.on("exit", () => done({ error: err.trim().split("\n").slice(0, 3).join(" ") || "server exited" }));
+    p.stdin.write(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "doctor", version: "1" } } }) + "\n");
+    p.stdin.write(JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/list", params: {} }) + "\n");
+  });
+  add(Boolean(tools.count), "agent tools (mcp)", tools.count ? `${tools.count} video_ tools ready` : `broken: ${tools.error} - this is a repo bug: update the repo (git pull), or report it`);
+}
+
 async function reach(name, url) {
   try {
     const r = await fetch(url, { method: "GET", signal: AbortSignal.timeout(10000), headers: { "user-agent": "Mozilla/5.0" } });

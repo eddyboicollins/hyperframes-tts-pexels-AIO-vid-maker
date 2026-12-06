@@ -148,7 +148,6 @@ const TOOLS = [
         subject: str(
           'IMPORTANT when the video is about one specific named thing - a game, person, product, brand, film, city or event (e.g. "GTA 6", "Elon Musk", "iPhone 17", "Eiffel Tower"). Half the footage then becomes real photos of it, and photo searches include it automatically. Leave empty only for general topics (e.g. "why the sea is salty").',
         ),
-      },
         facts: str(
           'What you found with your web search tool BEFORE calling this: real dates, numbers, names, quotes, and where from. Required for news, recent events, people, products, games. For a timeless topic (e.g. "why the sea is salty") write "timeless topic".',
         ),
